@@ -1,5 +1,4 @@
 import { EmbedBuilder } from 'discord.js';
-import { config } from '../config.js';
 
 // AURORA PRIME visual system: restrained indigo, electric violet and cool cyan.
 export const THEME = Object.freeze({
