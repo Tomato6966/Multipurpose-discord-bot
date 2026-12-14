@@ -38,18 +38,8 @@ export async function execute(message) {
     const settings = await getGuildSettings(message.guild.id);
     const trusted = message.member.permissions.has(PermissionFlagsBits.ManageGuild);
     const botMember = message.guild.members.me;
-          if (role && !role.managed && botMember?.permissions.has(PermissionFlagsBits.ManageRoles) && role.position < botMember.roles.highest.position) {
-            await message.member.roles.add(role, `Reached level ${result.level}`).then(() => { rewardText = `\nRole reward: <@&${role.id}>`; }).catch((error) => console.error('Level reward assignment failed:', error));
-          }
-        }
-        await message.channel.send({
-          embeds: [createEmbed({ title: 'AURORA | Level Up', description: `<@${message.author.id}> reached **Level ${result.level}**.${rewardText}`, color: 0x57F287 })],
-          allowedMentions: { users: [message.author.id], roles: rewardText ? [settings.levelRewards[String(result.level)]] : [] },
-        });
-      }
-    }
-    const botMember = message.guild.members.me;
     const canDelete = botMember?.permissionsIn(message.channel).has(PermissionFlagsBits.ManageMessages);
+
     if (settings.inviteFilterEnabled && !trusted && INVITE_PATTERN.test(message.content) && canDelete) {
       await message.delete();
       try {
@@ -58,7 +48,26 @@ export async function execute(message) {
       await logAction(message, 'AutoMod | Invite Removed', `Removed an invite link from <@${message.author.id}> in <#${message.channelId}>.`, settings);
       return;
     }
-    if (!settings.antiSpamEnabled || trusted || !canDelete) {
+
+    if (settings.antiSpamEnabled && !trusted && canDelete) {
+      const key = `${message.guild.id}:${message.author.id}`;
+      const now = Date.now();
+      const recent = (windows.get(key) ?? []).filter((time) => now - time < WINDOW_MS);
+      recent.push(now);
+      windows.set(key, recent);
+      if (recent.length >= THRESHOLD) {
+        await message.delete();
+        if (now - (alerts.get(key) ?? 0) >= ALERT_COOLDOWN_MS) {
+          alerts.set(key, now);
+          try {
+            await message.author.send({ embeds: [createEmbed({ title: 'AURORA | Slow Down', description: `Your message rate in **${message.guild.name}** triggered the anti-spam filter. Please slow down.`, color: 0xFEE75C })] });
+          } catch {}
+          await logAction(message, 'AutoMod | Spam Detected', `Removed a rapid message from <@${message.author.id}> in <#${message.channelId}>. Threshold: ${THRESHOLD} messages / ${WINDOW_MS / 1000}s.`, settings);
+        }
+        return;
+      }
+    }
+
     if (settings.levelsEnabled && message.content.trim().length >= 3) {
       const result = await addMessageXp(message.guild.id, message.author.id, {
         cooldownSeconds: settings.levelCooldownSeconds,
@@ -70,7 +79,6 @@ export async function execute(message) {
         const rewardRoleId = settings.levelRewards?.[String(result.level)];
         if (rewardRoleId) {
           const role = await message.guild.roles.fetch(rewardRoleId).catch(() => null);
-          const botMember = message.guild.members.me;
           if (role && !role.managed && botMember?.permissions.has(PermissionFlagsBits.ManageRoles) && role.position < botMember.roles.highest.position) {
             await message.member.roles.add(role, `Reached level ${result.level}`).then(() => { rewardText = `\nRole reward: <@&${role.id}>`; }).catch((error) => console.error('Level reward assignment failed:', error));
           }
@@ -81,22 +89,6 @@ export async function execute(message) {
         });
       }
     }
-      return;
-    }
-    const key = `${message.guild.id}:${message.author.id}`;
-    const now = Date.now();
-    const recent = (windows.get(key) ?? []).filter((time) => now - time < WINDOW_MS);
-    recent.push(now);
-    windows.set(key, recent);
-    if (recent.length < THRESHOLD) return;
-    await message.delete();
-    if (now - (alerts.get(key) ?? 0) < ALERT_COOLDOWN_MS) return;
-    alerts.set(key, now);
-    try {
-      await message.author.send({ embeds: [createEmbed({ title: 'AURORA | Slow Down', description: `Your message rate in **${message.guild.name}** triggered the anti-spam filter. Please slow down.`, color: 0xFEE75C })] });
-    } catch {}
-    await logAction(message, 'AutoMod | Spam Detected', `Removed a rapid message from <@${message.author.id}> in <#${message.channelId}>. Threshold: ${THRESHOLD} messages / ${WINDOW_MS / 1000}s.`, settings);
-    // Deleted spam messages do not earn XP.
   } catch (error) {
     console.error(`AURORA AutoMod failed in guild ${message.guild.id}:`, error);
   }
