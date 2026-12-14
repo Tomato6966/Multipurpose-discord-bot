@@ -20,7 +20,6 @@ async function load() {
   }
   return store;
 }
-
 async function save() {
   const snapshot = JSON.stringify(store, null, 2);
   queue = queue.then(async () => {
@@ -30,7 +29,6 @@ async function save() {
   });
   return queue;
 }
-
 export async function createModerationCase(guildId, entry) {
   const data = await load();
   const cases = data[guildId] ?? [];
@@ -48,11 +46,31 @@ export async function createModerationCase(guildId, entry) {
   await save();
   return record;
 }
-
 export async function getModerationCases(guildId, { caseId, targetId, limit = 10 } = {}) {
   const data = await load();
   let cases = [...(data[guildId] ?? [])];
   if (caseId !== undefined) cases = cases.filter((entry) => entry.id === caseId);
   if (targetId) cases = cases.filter((entry) => entry.targetId === targetId);
   return cases.slice(-Math.max(1, Math.min(limit, 25))).reverse();
+}
+export async function getModerationStats(guildId) {
+  await queue;
+  const data = await load();
+  const cases = [...(data[guildId] ?? [])];
+  const now = Date.now();
+  const last7Days = cases.filter((entry) => now - new Date(entry.createdAt).getTime() <= 7 * 86400000).length;
+  const last30Days = cases.filter((entry) => now - new Date(entry.createdAt).getTime() <= 30 * 86400000).length;
+  const actions = {};
+  const moderators = {};
+  for (const entry of cases) {
+    actions[entry.action] = (actions[entry.action] ?? 0) + 1;
+    moderators[entry.moderatorId] = (moderators[entry.moderatorId] ?? 0) + 1;
+  }
+  return {
+    total: cases.length,
+    last7Days,
+    last30Days,
+    actions: Object.entries(actions).sort((a, b) => b[1] - a[1]).slice(0, 8),
+    moderators: Object.entries(moderators).sort((a, b) => b[1] - a[1]).slice(0, 5),
+  };
 }
