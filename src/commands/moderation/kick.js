@@ -1,0 +1,35 @@
+import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { createEmbed } from '../../utils/embeds.js';
+import { fetchTargetMember, requireBotPermission, requireModerationContext } from '../../utils/moderation.js';
+
+export const data = new SlashCommandBuilder()
+  .setName('kick')
+  .setDescription('Kick a member from this server.')
+  .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
+  .addUserOption((option) => option.setName('user').setDescription('Member to kick.').setRequired(true))
+  .addStringOption((option) => option.setName('reason').setDescription('Reason for the kick.').setMaxLength(400).setRequired(false));
+
+export async function execute(interaction) {
+  if (!await requireModerationContext(interaction, PermissionFlagsBits.KickMembers)) return;
+  if (!await requireBotPermission(interaction, PermissionFlagsBits.KickMembers)) return;
+
+  const user = interaction.options.getUser('user', true);
+  const reason = interaction.options.getString('reason') || 'No reason provided';
+  const member = await fetchTargetMember(interaction, user);
+  if (!member) return;
+
+  try {
+    await member.kick(`${reason} | Moderator: ${interaction.user.tag}`);
+    await interaction.reply({
+      embeds: [createEmbed({
+        title: 'AURORA | Member Kicked',
+        description: `**${user.tag}** was kicked.`,
+        fields: [{ name: 'Reason', value: reason }],
+        color: 0xED4245,
+      })],
+    });
+  } catch (error) {
+    console.error('Kick failed:', error);
+    await interaction.reply({ content: 'The kick failed. Check my role position and permissions.', ephemeral: true });
+  }
+}
