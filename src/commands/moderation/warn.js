@@ -1,6 +1,6 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { addWarning } from '../../database/warnings.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 import { fetchTargetMember, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
@@ -21,10 +21,10 @@ export async function execute(interaction) {
   await sendModerationLog(interaction, { action: 'Warn', target: user, reason });
   await interaction.reply({
     embeds: [createEmbed({
-      title: 'AURORA | Warning Issued',
+      title: 'Warning issued',
       description: `<@${user.id}> received warning **#${warning.id}**.`,
       fields: [{ name: 'Reason', value: reason }],
-      color: 0xFEE75C,
+      color: 0xF0BD69,
     })],
   });
 }

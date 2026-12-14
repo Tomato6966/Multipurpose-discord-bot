@@ -1,5 +1,5 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
 
@@ -17,7 +17,7 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction) {
   if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
     await interaction.reply({
-      content: 'You need Manage Messages permission to use this command.',
+      embeds: [errorEmbed('You need Manage Messages permission to use this command.')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -25,7 +25,7 @@ export async function execute(interaction) {
 
   if (!interaction.appPermissions?.has(PermissionFlagsBits.ManageMessages)) {
     await interaction.reply({
-      content: 'I need Manage Messages permission in this channel.',
+      embeds: [errorEmbed('AURORA needs Manage Messages permission in this channel.')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -34,7 +34,7 @@ export async function execute(interaction) {
   const channel = interaction.channel;
   if (!channel?.messages?.fetch || !channel.bulkDelete) {
     await interaction.reply({
-      content: 'This channel does not support message purging.',
+      embeds: [errorEmbed('This channel does not support message purging.')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -105,15 +105,15 @@ export async function execute(interaction) {
 
     await interaction.editReply({
       embeds: [createEmbed({
-        title: 'AURORA | Messages Purged',
+        title: 'Messages purged',
         description: details,
-        color: failedCount ? 0xFEE75C : 0x57F287,
+        color: failedCount ? 0xF0BD69 : 0x43C99A,
       })],
     });
   } catch (error) {
     console.error('AURORA purge command failed:', error);
     await interaction.editReply({
-      content: 'Purge failed while reading or deleting channel messages. Check my View Channel, Read Message History and Manage Messages permissions.',
+      embeds: [errorEmbed('Purge failed while reading or deleting channel messages. Check AURORA’s View Channel, Read Message History and Manage Messages permissions.')],
     });
   }
 }

@@ -1,5 +1,5 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 import { fetchTargetMember, requireBotPermission, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
@@ -23,14 +23,14 @@ export async function execute(interaction) {
     await sendModerationLog(interaction, { action: 'Kick', target: user, reason });
     await interaction.reply({
       embeds: [createEmbed({
-        title: 'AURORA | Member Kicked',
+        title: 'Member kicked',
         description: `**${user.tag}** was kicked.`,
         fields: [{ name: 'Reason', value: reason }],
-        color: 0xED4245,
+        color: 0xF0788C,
       })],
     });
   } catch (error) {
     console.error('Kick failed:', error);
-    await interaction.reply({ content: 'The kick failed. Check my role position and permissions.', ephemeral: true });
+    await interaction.reply({ embeds: [errorEmbed('The kick failed. Check AURORA’s role position and permissions.')], ephemeral: true });
   }
 }

@@ -1,5 +1,5 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 import { fetchTargetMember, requireBotPermission, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
@@ -25,14 +25,14 @@ export async function execute(interaction) {
     await sendModerationLog(interaction, { action: 'Timeout', target: user, reason, duration: `${minutes} minute(s)` });
     await interaction.reply({
       embeds: [createEmbed({
-        title: 'AURORA | Member Timed Out',
+        title: 'Member timed out',
         description: `**${user.tag}** was timed out for **${minutes} minute(s)**.`,
         fields: [{ name: 'Reason', value: reason }],
-        color: 0xED4245,
+        color: 0xF0788C,
       })],
     });
   } catch (error) {
     console.error('Timeout failed:', error);
-    await interaction.reply({ content: 'The timeout failed. Check my role position and permissions.', ephemeral: true });
+    await interaction.reply({ embeds: [errorEmbed('The timeout failed. Check AURORA’s role position and permissions.')], ephemeral: true });
   }
 }
