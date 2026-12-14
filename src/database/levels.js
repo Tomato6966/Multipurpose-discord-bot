@@ -45,17 +45,19 @@ function mutate(callback) {
   return operation;
 }
 
-export async function addMessageXp(guildId, userId) {
+export async function addMessageXp(guildId, userId, options = {}) {
   const key = `${guildId}:${userId}`;
   const now = Date.now();
-  if (now - (cooldowns.get(key) ?? 0) < 60000) return null;
-  cooldowns.set(key, now);
+  const cooldownMs = Math.max(5, Math.min(3600, Number(options.cooldownSeconds) || 60)) * 1000;
+  if (now - (cooldowns.get(key) ?? 0) < cooldownMs) return null;
 
   return mutate((store) => {
     const guild = store[guildId] ?? {};
     const user = guild[userId] ?? { xp: 0, messages: 0 };
     const before = levelFromXp(user.xp);
-    const gain = 15 + Math.floor(Math.random() * 11);
+    const minXp = Math.max(1, Math.min(100, Number(options.minXp) || 15));
+    const maxXp = Math.max(minXp, Math.min(100, Number(options.maxXp) || 25));
+    const gain = minXp + Math.floor(Math.random() * (maxXp - minXp + 1));
     user.xp += gain;
     user.messages += 1;
     const after = levelFromXp(user.xp);

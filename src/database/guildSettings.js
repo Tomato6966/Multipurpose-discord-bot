@@ -21,6 +21,9 @@ const defaults = Object.freeze({
   inviteFilterEnabled: false,
   antiSpamEnabled: false,
   levelsEnabled: false,
+  levelCooldownSeconds: 60,
+  levelMinXp: 15,
+  levelMaxXp: 25,
   levelRewards: {},
 });
 

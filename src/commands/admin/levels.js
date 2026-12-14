@@ -8,6 +8,10 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((command) => command.setName('enable').setDescription('Enable XP and level-up announcements.'))
   .addSubcommand((command) => command.setName('disable').setDescription('Disable XP earning and announcements.'))
   .addSubcommand((command) => command.setName('status').setDescription('View the current leveling configuration.'))
+  .addSubcommand((command) => command.setName('configure').setDescription('Configure XP cooldown and reward range.')
+    .addIntegerOption((o) => o.setName('cooldown').setDescription('Seconds between XP rewards (5–3600).').setMinValue(5).setMaxValue(3600).setRequired(true))
+    .addIntegerOption((o) => o.setName('min_xp').setDescription('Minimum XP per eligible message (1–100).').setMinValue(1).setMaxValue(100).setRequired(true))
+    .addIntegerOption((o) => o.setName('max_xp').setDescription('Maximum XP per eligible message (1–100).').setMinValue(1).setMaxValue(100).setRequired(true)))
   .addSubcommand((command) => command.setName('reward-add').setDescription('Assign a role when a member reaches a level.')
     .addIntegerOption((o) => o.setName('level').setDescription('Required level').setMinValue(1).setMaxValue(500).setRequired(true))
     .addRoleOption((o) => o.setName('role').setDescription('Reward role').setRequired(true)))
@@ -28,7 +32,23 @@ export async function execute(interaction) {
   const settings = await getGuildSettings(interaction.guildId);
 
   if (action === 'status') {
-    await interaction.reply({ content: `Leveling is **${settings.levelsEnabled ? 'enabled' : 'disabled'}**. Configured role rewards: **${Object.keys(settings.levelRewards).length}**.`, ephemeral: true });
+    await interaction.reply({ content: `Leveling is **${settings.levelsEnabled ? 'enabled' : 'disabled'}**. XP: **${settings.levelMinXp}–${settings.levelMaxXp}** per eligible message, cooldown **${settings.levelCooldownSeconds}s**. Configured role rewards: **${Object.keys(settings.levelRewards).length}**.`, ephemeral: true });
+    return;
+  }
+  if (action === 'configure') {
+    const cooldown = interaction.options.getInteger('cooldown', true);
+    const minXp = interaction.options.getInteger('min_xp', true);
+    const maxXp = interaction.options.getInteger('max_xp', true);
+    if (minXp > maxXp) {
+      await interaction.reply({ content: 'Minimum XP cannot be greater than maximum XP.', ephemeral: true });
+      return;
+    }
+    await Promise.all([
+      updateGuildSetting(interaction.guildId, 'levelCooldownSeconds', cooldown),
+      updateGuildSetting(interaction.guildId, 'levelMinXp', minXp),
+      updateGuildSetting(interaction.guildId, 'levelMaxXp', maxXp),
+    ]);
+    await interaction.reply({ content: `XP configuration saved: **${minXp}–${maxXp} XP** every **${cooldown} seconds**.`, ephemeral: true });
     return;
   }
   if (action === 'rewards') {
