@@ -1,6 +1,6 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { createEmbed } from '../../utils/embeds.js';
-import { fetchTargetMember, requireBotPermission, requireModerationContext } from '../../utils/moderation.js';
+import { fetchTargetMember, requireBotPermission, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
   .setName('timeout')
@@ -22,6 +22,7 @@ export async function execute(interaction) {
 
   try {
     await member.timeout(minutes * 60 * 1000, `${reason} | Moderator: ${interaction.user.tag}`);
+    await sendModerationLog(interaction, { action: 'Timeout', target: user, reason, duration: `${minutes} minute(s)` });
     await interaction.reply({
       embeds: [createEmbed({
         title: 'AURORA | Member Timed Out',

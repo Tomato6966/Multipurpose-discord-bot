@@ -1,6 +1,6 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { createEmbed } from '../../utils/embeds.js';
-import { fetchTargetMember, requireBotPermission, requireModerationContext } from '../../utils/moderation.js';
+import { fetchTargetMember, requireBotPermission, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
   .setName('kick')
@@ -20,6 +20,7 @@ export async function execute(interaction) {
 
   try {
     await member.kick(`${reason} | Moderator: ${interaction.user.tag}`);
+    await sendModerationLog(interaction, { action: 'Kick', target: user, reason });
     await interaction.reply({
       embeds: [createEmbed({
         title: 'AURORA | Member Kicked',

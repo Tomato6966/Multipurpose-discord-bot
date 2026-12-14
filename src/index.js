@@ -4,7 +4,10 @@ import { loadCommands } from './core/loadCommands.js';
 import { loadEvents } from './core/loadEvents.js';
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds],
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+  ],
   allowedMentions: {
     parse: [],
     repliedUser: false,
