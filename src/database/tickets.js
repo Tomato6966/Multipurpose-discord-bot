@@ -37,6 +37,23 @@ export async function findTicketByChannel(channelId) {
   const records = await load();
   return records.find((ticket) => ticket.channelId === channelId) ?? null;
 }
+export async function listTicketsForGuild(guildId, status = 'all', limit = 10) {
+  const records = await load();
+  return records
+    .filter((ticket) => ticket.guildId === guildId && (status === 'all' || ticket.status === status))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit);
+}
+export async function getTicketStats(guildId) {
+  const records = (await load()).filter((ticket) => ticket.guildId === guildId);
+  return {
+    total: records.length,
+    open: records.filter((ticket) => ticket.status === 'open').length,
+    closed: records.filter((ticket) => ticket.status === 'closed').length,
+    claimed: records.filter((ticket) => ticket.status === 'open' && ticket.assignedTo).length,
+    unclaimed: records.filter((ticket) => ticket.status === 'open' && !ticket.assignedTo).length,
+  };
+}
 export async function createTicket(record) {
   const records = await load();
   const existing = records.find((ticket) => ticket.guildId === record.guildId && ticket.userId === record.userId && ticket.status === 'open');

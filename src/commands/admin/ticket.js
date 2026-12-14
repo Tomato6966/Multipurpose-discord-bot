@@ -1,12 +1,17 @@
 import { ActionRowBuilder, AttachmentBuilder, ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { createEmbed, errorEmbed, successEmbed } from '../../utils/embeds.js';
-import { findTicketByChannel, updateTicketParticipant, closeTicket, claimTicket, reopenTicket, unclaimTicket, deleteTicketRecord } from '../../database/tickets.js';
+import { findTicketByChannel, updateTicketParticipant, closeTicket, claimTicket, reopenTicket, unclaimTicket, deleteTicketRecord, listTicketsForGuild, getTicketStats } from '../../database/tickets.js';
 
 export const data = new SlashCommandBuilder()
   .setName('ticket').setDescription('Configure and manage private support tickets.')
   .addSubcommand((s) => s.setName('panel').setDescription('Post a ticket creation panel.')
     .addChannelOption((o) => o.setName('channel').setDescription('Panel channel').addChannelTypes(ChannelType.GuildText).setRequired(true))
     .addChannelOption((o) => o.setName('category').setDescription('Optional category for new tickets').addChannelTypes(ChannelType.GuildCategory)))
+  .addSubcommand((s) => s.setName('list').setDescription('View recent tickets in this server.')
+    .addStringOption((o) => o.setName('status').setDescription('Filter tickets').addChoices({ name: 'Open', value: 'open' }, { name: 'Closed', value: 'closed' }, { name: 'All', value: 'all' }))
+    .addIntegerOption((o) => o.setName('limit').setDescription('Number of tickets to show').setMinValue(1).setMaxValue(20)))
+  .addSubcommand((s) => s.setName('stats').setDescription('View ticket statistics for this server.'))
+  .addSubcommand((s) => s.setName('info').setDescription('View details for this ticket channel.'))
   .addSubcommand((s) => s.setName('close').setDescription('Close this ticket.')
     .addStringOption((o) => o.setName('reason').setDescription('Reason for closing').setMaxLength(500)))
   .addSubcommand((s) => s.setName('reopen').setDescription('Reopen a closed ticket.'))
@@ -33,9 +38,53 @@ export async function execute(interaction) {
     await interaction.reply({ embeds: [successEmbed(`Ticket panel posted in ${channel}.`)], flags: MessageFlags.Ephemeral }); return;
   }
 
+  if (sub === 'list' || sub === 'stats') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
+      await interaction.reply({ embeds: [errorEmbed('You need Manage Channels permission for this action.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    if (sub === 'stats') {
+      const stats = await getTicketStats(interaction.guildId);
+      await interaction.reply({ embeds: [createEmbed({ title: 'AURORA | Ticket Statistics', color: 0x5865F2, fields: [
+        { name: 'Total', value: String(stats.total), inline: true },
+        { name: 'Open', value: String(stats.open), inline: true },
+        { name: 'Closed', value: String(stats.closed), inline: true },
+        { name: 'Claimed', value: String(stats.claimed), inline: true },
+        { name: 'Unclaimed', value: String(stats.unclaimed), inline: true },
+      ] })], flags: MessageFlags.Ephemeral }); return;
+    }
+    const status = interaction.options.getString('status') ?? 'open';
+    const limit = interaction.options.getInteger('limit') ?? 10;
+    const tickets = await listTicketsForGuild(interaction.guildId, status, limit);
+    if (!tickets.length) {
+      await interaction.reply({ embeds: [createEmbed({ title: 'AURORA | Ticket List', description: 'No tickets match that filter.', color: 0x5865F2 })], flags: MessageFlags.Ephemeral }); return;
+    }
+    const fields = tickets.map((ticket) => ({
+      name: `#${ticket.channelId} · ${ticket.status.toUpperCase()}`,
+      value: `Owner: <@${ticket.userId}>\nAssigned: ${ticket.assignedTo ? `<@${ticket.assignedTo}>` : 'Unassigned'}\nCreated: <t:${Math.floor(new Date(ticket.createdAt).getTime() / 1000)}:R>`,
+      inline: false,
+    }));
+    await interaction.reply({ embeds: [createEmbed({ title: `AURORA | Tickets (${status})`, description: `Showing ${tickets.length} most recent ticket(s).`, fields, color: 0x5865F2 })], flags: MessageFlags.Ephemeral }); return;
+  }
+
   const ticket = await findTicketByChannel(interaction.channelId);
   if (!ticket) {
     await interaction.reply({ embeds: [errorEmbed('This command must be used inside an AURORA ticket channel.')], flags: MessageFlags.Ephemeral }); return;
+  }
+
+  if (sub === 'info') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) && ticket.userId !== interaction.user.id && !(ticket.participants ?? []).includes(interaction.user.id)) {
+      await interaction.reply({ content: 'You do not have access to this ticket information.', flags: MessageFlags.Ephemeral }); return;
+    }
+    const fields = [
+      { name: 'Status', value: ticket.status, inline: true },
+      { name: 'Owner', value: `<@${ticket.userId}>`, inline: true },
+      { name: 'Assigned Staff', value: ticket.assignedTo ? `<@${ticket.assignedTo}>` : 'Unassigned', inline: true },
+      { name: 'Created', value: `<t:${Math.floor(new Date(ticket.createdAt).getTime() / 1000)}:F>`, inline: false },
+      { name: 'Participants', value: ticket.participants?.length ? ticket.participants.map((id) => `<@${id}>`).join(', ') : 'None', inline: false },
+    ];
+    if (ticket.closedAt) fields.push({ name: 'Closed', value: `<t:${Math.floor(new Date(ticket.closedAt).getTime() / 1000)}:F>`, inline: false });
+    if (ticket.closeReason) fields.push({ name: 'Close Reason', value: ticket.closeReason.slice(0, 1024), inline: false });
+    await interaction.reply({ embeds: [createEmbed({ title: 'AURORA | Ticket Details', fields, color: 0x5865F2 })], flags: MessageFlags.Ephemeral }); return;
   }
 
   if (sub === 'close') {
