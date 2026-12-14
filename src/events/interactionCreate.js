@@ -110,6 +110,57 @@ export async function execute(interaction, client) {
     return;
   }
 
+  if (interaction.isButton() && interaction.customId.startsWith('aurora_ticket:create:')) {
+    if (!interaction.inGuild()) {
+      await interaction.reply({ content: 'Tickets can only be created inside a server.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const { findOpenTicket, createTicket, closeTicket } = await import('../database/tickets.js');
+    const existing = await findOpenTicket(interaction.guildId, interaction.user.id);
+    if (existing) {
+      const oldChannel = await interaction.guild.channels.fetch(existing.channelId).catch(() => null);
+      if (oldChannel) {
+        await interaction.reply({ content: `You already have an open ticket: ${oldChannel}`, flags: MessageFlags.Ephemeral });
+        return;
+      }
+      await closeTicket(existing.channelId, client.user.id);
+    }
+    const categoryId = interaction.customId.slice('aurora_ticket:create:'.length);
+    const parent = categoryId === 'none' ? null : await interaction.guild.channels.fetch(categoryId).catch(() => null);
+    if (categoryId !== 'none' && (!parent || parent.type !== 4)) {
+      await interaction.reply({ content: 'The ticket category no longer exists. Ask an administrator to post a new panel.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const permissionOverwrites = [
+      { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
+    ];
+    for (const role of interaction.guild.roles.cache.filter((role) => !role.managed && role.permissions.has(PermissionFlagsBits.ManageChannels)).values()) {
+      permissionOverwrites.push({ id: role.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] });
+    }
+    let channel;
+    try {
+      const safeName = interaction.user.username.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || 'member';
+      channel = await interaction.guild.channels.create({ name: `ticket-${safeName}`, type: 0, ...(parent ? { parent: parent.id } : {}), permissionOverwrites, reason: `Support ticket opened by ${interaction.user.tag}` });
+      const result = await createTicket({ guildId: interaction.guildId, channelId: channel.id, userId: interaction.user.id, participants: [] });
+      if (!result.created) {
+        await channel.delete('Duplicate ticket prevented').catch(() => {});
+        const previous = await interaction.guild.channels.fetch(result.ticket.channelId).catch(() => null);
+        await interaction.editReply({ content: previous ? `You already have an open ticket: ${previous}` : 'An open ticket already exists for your account. Contact staff if it is missing.' });
+        return;
+      }
+      const embed = createEmbed({ title: 'AURORA PRIME | Support Ticket', description: `Hello <@${interaction.user.id}>. Describe your issue below and a staff member will assist you.\n\nUse /ticket close when your issue is resolved.`, color: 0x5865F2, fields: [{ name: 'Ticket Owner', value: `<@${interaction.user.id}>`, inline: true }] });
+      await channel.send({ content: `<@${interaction.user.id}>`, embeds: [embed], allowedMentions: { users: [interaction.user.id] } });
+      await interaction.editReply({ content: `Your ticket has been created: ${channel}` });
+    } catch (error) {
+      console.error('Ticket creation failed:', error);
+      if (channel) await channel.delete('Ticket setup failed').catch(() => {});
+      await interaction.editReply({ content: 'I could not create your ticket. Check the bot role hierarchy and Manage Channels permission.' }).catch(() => {});
+    }
+    return;
+  }
+
   if (interaction.isButton() && interaction.customId === 'aurora_verify') {
     if (!interaction.inGuild()) {
       await interaction.reply({ content: 'Verification is only available inside a server.', flags: MessageFlags.Ephemeral });
