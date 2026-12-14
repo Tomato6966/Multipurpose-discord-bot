@@ -54,7 +54,7 @@ export async function execute(interaction, client) {
     await createReminder(reminder);
     await scheduleReminder(client, reminder);
     await interaction.reply({
-      content: `Reminder scheduled for <t:\${Math.floor(new Date(reminder.dueAt).getTime() / 1000)}:F> in <#\${channel.id}>. ID: \`\${reminder.id}\``,
+      content: `Reminder scheduled for <t:${Math.floor(new Date(reminder.dueAt).getTime() / 1000)}:F> in <#${channel.id}>. ID: \`${reminder.id}\``,
       ephemeral: true,
     });
     return;
@@ -63,7 +63,7 @@ export async function execute(interaction, client) {
     const reminders = await listReminders(interaction.guildId, interaction.user.id);
     await interaction.reply({
       content: reminders.length
-        ? reminders.slice(0, 15).map((item) => `• \`\${item.id}\` — <t:\${Math.floor(new Date(item.dueAt).getTime() / 1000)}:R> — \${item.message.replace(/\\s+/g, ' ').slice(0, 90)} — <#\${item.channelId}>`).join('\\n')
+        ? reminders.slice(0, 15).map((item) => `• \`${item.id}\` — <t:${Math.floor(new Date(item.dueAt).getTime() / 1000)}:R> — ${item.message.replace(/\s+/g, ' ').slice(0, 90)} — <#${item.channelId}>`).join('\n')
         : 'You have no active reminders in this server.',
       ephemeral: true,
     });
@@ -76,5 +76,5 @@ export async function execute(interaction, client) {
     return;
   }
   cancelScheduledReminder(id);
-  await interaction.reply({ content: `Reminder \`\${id}\` cancelled.`, ephemeral: true });
+  await interaction.reply({ content: `Reminder \`${id}\` cancelled.`, ephemeral: true });
 }

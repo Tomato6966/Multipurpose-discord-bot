@@ -9,10 +9,10 @@ async function deliverReminder(client, reminder) {
     return;
   }
   const sent = await channel.send({
-    content: `<@\${reminder.userId}> reminder: **\${reminder.message}**`,
+    content: `<@${reminder.userId}> reminder: **${reminder.message}**`,
     allowedMentions: { users: [reminder.userId] },
   }).catch((error) => {
-    console.error(`Reminder delivery failed (\${reminder.id}):`, error);
+    console.error(`Reminder delivery failed (${reminder.id}):`, error);
     return null;
   });
   await completeReminder(reminder.id, sent ? 'sent' : 'failed');
