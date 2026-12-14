@@ -14,6 +14,7 @@ const defaults = Object.freeze({
   logChannelId: null,
   inviteFilterEnabled: false,
   antiSpamEnabled: false,
+  antiRaidEnabled: false,
 });
 
 async function loadStore() {
