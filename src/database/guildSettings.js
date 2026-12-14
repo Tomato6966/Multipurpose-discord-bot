@@ -12,6 +12,7 @@ const defaults = Object.freeze({
   welcomeChannelId: null,
   welcomeMessage: null,
   goodbyeChannelId: null,
+  goodbyeMessage: null,
   modLogChannelId: null,
   logChannelId: null,
   verificationChannelId: null,

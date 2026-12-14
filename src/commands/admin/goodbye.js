@@ -23,7 +23,10 @@ export const data = new SlashCommandBuilder()
   )
   .addSubcommand((subcommand) =>
     subcommand.setName('status').setDescription('Show the current goodbye configuration.'),
-  );
+  )
+  .addSubcommand((subcommand) => subcommand.setName('message').setDescription('Set a custom goodbye message.')
+    .addStringOption((option) => option.setName('text').setDescription('Use {user}, {username}, {server}, {memberCount}, and {userId}.').setRequired(true).setMinLength(5).setMaxLength(1000)))
+  .addSubcommand((subcommand) => subcommand.setName('reset-message').setDescription('Restore the default goodbye message.'));
 
 export async function execute(interaction) {
   if (!interaction.inGuild()) {
@@ -74,13 +77,35 @@ export async function execute(interaction) {
     return;
   }
 
+  if (action === 'message') {
+    const message = interaction.options.getString('text', true);
+    await updateGuildSetting(interaction.guildId, 'goodbyeMessage', message);
+    await interaction.reply({
+      embeds: [createEmbed({
+        title: 'AURORA | Goodbye Message Updated',
+        description: message
+          .replaceAll('{user}', interaction.user.toString())
+          .replaceAll('{username}', interaction.user.username)
+          .replaceAll('{server}', interaction.guild.name)
+          .replaceAll('{memberCount}', String(Math.max(0, interaction.guild.memberCount - 1)))
+          .replaceAll('{userId}', interaction.user.id),
+      })],
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (action === 'reset-message') {
+    await updateGuildSetting(interaction.guildId, 'goodbyeMessage', null);
+    await interaction.reply({ content: 'The default goodbye message has been restored.', ephemeral: true });
+    return;
+  }
+
   const settings = await getGuildSettings(interaction.guildId);
   await interaction.reply({
     embeds: [createEmbed({
       title: 'AURORA | Goodbye Configuration',
-      description: settings.goodbyeChannelId
-        ? `Status: **Enabled**\nChannel: <#${settings.goodbyeChannelId}>`
-        : 'Status: **Disabled**',
+      description: `**Status:** ${settings.goodbyeChannelId ? 'Enabled' : 'Disabled'}\n**Channel:** ${settings.goodbyeChannelId ? `<#${settings.goodbyeChannelId}>` : 'Not configured'}\n**Message:**\n${settings.goodbyeMessage || 'Default goodbye message'}`,
     })],
     flags: MessageFlags.Ephemeral,
   });

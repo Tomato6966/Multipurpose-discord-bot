@@ -13,7 +13,12 @@ export async function execute(member) {
       if (goodbyeChannel?.isTextBased() && goodbyeChannel.isSendable()) {
         const goodbyeEmbed = createEmbed({
           title: 'Member Left',
-          description: `**${member.user.username}** has left **${member.guild.name}**.`,
+          description: (settings.goodbyeMessage || '**{username}** has left **{server}**.')
+              .replaceAll('{user}', `<@${member.id}>`)
+              .replaceAll('{username}', member.user.username)
+              .replaceAll('{server}', member.guild.name)
+              .replaceAll('{memberCount}', String(member.guild.memberCount ?? 'Unknown'))
+              .replaceAll('{userId}', member.id),
           color: 0xED4245,
           fields: [
             { name: 'Members remaining', value: String(member.guild.memberCount ?? 'Unknown'), inline: true },
