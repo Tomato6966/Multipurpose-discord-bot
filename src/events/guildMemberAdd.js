@@ -32,7 +32,10 @@ export async function execute(member) {
       if (channel?.isTextBased() && channel.isSendable()) {
         const embed = createEmbed({
           title: 'Welcome to the server',
-          description: `Welcome <@${member.id}> to **${member.guild.name}**. You are member **#${member.guild.memberCount}**.`,
+          description: (settings.welcomeMessage || 'Welcome {user} to **{server}**. You are member **#{memberCount}**.')
+            .replaceAll('{user}', `<@${member.id}>`)
+            .replaceAll('{server}', member.guild.name)
+            .replaceAll('{memberCount}', String(member.guild.memberCount)),
           fields: [
             { name: 'Account created', value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true },
           ],
