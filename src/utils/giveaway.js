@@ -10,16 +10,18 @@ export function renderGiveaway(giveaway) {
   const winners = giveaway.winnerIds?.length
     ? giveaway.winnerIds.map((id) => `<@${id}>`).join(', ')
     : 'No eligible winners';
-  return new EmbedBuilder()
-    .setColor(ended ? 0x747F8D : config.embedColor)
-    .setTitle(ended ? 'AURORA | Giveaway Ended' : 'AURORA | Giveaway')
-    .setDescription(`**Prize:** ${giveaway.prize}${giveaway.description ? `\n\n${giveaway.description}` : ''}\n\n${ended ? `**Winner(s):** ${winners}` : `**Ends:** <t:${Math.floor(new Date(giveaway.endsAt).getTime() / 1000)}:R>\n**Hosted by:** <@${giveaway.hostId}>`}`)
-    .addFields(
-      { name: 'Winners', value: String(giveaway.winnerCount), inline: true },
+  return createEmbed({
+    title: ended ? 'Giveaway results' : 'Community giveaway',
+    description: `**${giveaway.prize}**${giveaway.description ? `\n\n${giveaway.description}` : ''}\n\n${ended ? `**Winner(s):** ${winners}` : `**Ends:** <t:${Math.floor(new Date(giveaway.endsAt).getTime() / 1000)}:R>\n**Hosted by:** <@${giveaway.hostId}>`}`,
+    color: ended ? THEME.muted : THEME.brand,
+    fields: [
+      { name: 'Winner slots', value: String(giveaway.winnerCount), inline: true },
       { name: 'Entries', value: String(entrants), inline: true },
-      { name: 'Giveaway ID', value: giveaway.id, inline: true },
-    )
-    .setTimestamp(new Date(giveaway.createdAt));
+      { name: 'Reference', value: giveaway.id, inline: true },
+    ],
+    footer: 'AURORA PRIME • Community giveaway',
+    timestamp: new Date(giveaway.createdAt),
+  });
 }
 
 function pickWinners(giveaway, excluded = []) {
