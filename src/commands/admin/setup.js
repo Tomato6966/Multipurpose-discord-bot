@@ -15,6 +15,7 @@ const channelSettings = [
   { key: 'modLogChannelId', label: 'Moderation log channel', placeholder: 'Select the moderation log channel' },
   { key: 'logChannelId', label: 'Server log channel', placeholder: 'Select the server log channel' },
   { key: 'verificationChannelId', label: 'Verification channel', placeholder: 'Select the verification channel' },
+  { key: 'suggestionChannelId', label: 'Suggestion channel', placeholder: 'Select the suggestion channel' },
 ];
 
 export const data = new SlashCommandBuilder()

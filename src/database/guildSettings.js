@@ -14,6 +14,7 @@ const defaults = Object.freeze({
   modLogChannelId: null,
   logChannelId: null,
   verificationChannelId: null,
+  suggestionChannelId: null,
   verifiedRoleId: null,
   autoRoleId: null,
   inviteFilterEnabled: false,

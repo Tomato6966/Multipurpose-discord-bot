@@ -3,13 +3,16 @@ import { getGuildSettings, updateGuildSetting } from '../database/guildSettings.
 import { createEmbed } from '../utils/embeds.js';
 import { votePoll } from '../database/polls.js';
 import { renderPollMessage } from '../utils/poll.js';
+import { voteSuggestion, updateSuggestionStatus } from '../database/suggestions.js';
+import { renderSuggestion } from '../utils/suggestion.js';
 
-const setupKeys = new Set(['welcomeChannelId', 'modLogChannelId', 'logChannelId', 'verificationChannelId']);
+const setupKeys = new Set(['welcomeChannelId', 'modLogChannelId', 'logChannelId', 'verificationChannelId', 'suggestionChannelId']);
 const setupLabels = {
   welcomeChannelId: 'Welcome channel',
   modLogChannelId: 'Moderation log channel',
   logChannelId: 'Server log channel',
   verificationChannelId: 'Verification channel',
+  suggestionChannelId: 'Suggestion channel',
   verifiedRoleId: 'Verified member role',
 };
 
@@ -52,6 +55,38 @@ export async function execute(interaction, client) {
       flags: MessageFlags.Ephemeral,
     });
     return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('aurora_suggestion:')) {
+    const [, action, suggestionId] = interaction.customId.split(':');
+
+    if (action === 'up' || action === 'down') {
+      const result = await voteSuggestion(suggestionId, interaction.user.id, action);
+      if (!result.suggestion || result.suggestion.guildId !== interaction.guildId) {
+        await interaction.reply({ content: 'This suggestion is no longer available.', flags: MessageFlags.Ephemeral });
+        return;
+      }
+      if (result.status === 'closed') {
+        await interaction.reply({ content: 'This suggestion is closed for voting.', flags: MessageFlags.Ephemeral });
+        return;
+      }
+      await interaction.update({ embeds: [renderSuggestion(result.suggestion)], components: interaction.message.components });
+      return;
+    }
+
+    if (action === 'approve' || action === 'reject') {
+      if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+        await interaction.reply({ content: 'You need Manage Messages permission to review suggestions.', flags: MessageFlags.Ephemeral });
+        return;
+      }
+      const suggestion = await updateSuggestionStatus(suggestionId, action === 'approve' ? 'Approved' : 'Rejected', interaction.user.id);
+      if (!suggestion || suggestion.guildId !== interaction.guildId) {
+        await interaction.reply({ content: 'Suggestion not found.', flags: MessageFlags.Ephemeral });
+        return;
+      }
+      await interaction.update({ embeds: [renderSuggestion(suggestion)], components: [] });
+      return;
+    }
   }
 
   if (interaction.isButton() && interaction.customId.startsWith('aurora_poll:')) {
