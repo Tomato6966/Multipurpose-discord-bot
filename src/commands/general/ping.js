@@ -6,8 +6,9 @@ export const data = new SlashCommandBuilder()
   .setDescription('Check AURORA response time and gateway latency.');
 
 export async function execute(interaction) {
-  const sent = await interaction.deferReply();
-  const roundTrip = sent.createdTimestamp - interaction.createdTimestamp;
+  const startedAt = Date.now();
+  await interaction.deferReply();
+  const roundTrip = Date.now() - startedAt;
   const gateway = interaction.client.ws.ping;
 
   const embed = new EmbedBuilder()
