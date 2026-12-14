@@ -1,6 +1,6 @@
-import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
-import { config } from '../../config.js';
+import { SlashCommandBuilder } from 'discord.js';
 import { getLevelProfile, getLevelLeaderboard } from '../../database/levels.js';
+import { createEmbed, THEME } from '../../utils/embeds.js';
 
 export const data = new SlashCommandBuilder()
   .setName('rank')
@@ -16,20 +16,21 @@ export async function execute(interaction) {
   const profile = await getLevelProfile(interaction.guildId, user.id);
   const board = await getLevelLeaderboard(interaction.guildId, 1000);
   const position = board.findIndex((entry) => entry.userId === user.id) + 1;
-  const progress = Math.floor(profile.currentXp / profile.requiredXp * 100);
+  const progress = Math.min(100, Math.floor(profile.currentXp / profile.requiredXp * 100));
   const filled = Math.round(progress / 10);
   const bar = '▰'.repeat(filled) + '▱'.repeat(10 - filled);
-
-  const embed = new EmbedBuilder()
-    .setColor(config.embedColor)
-    .setTitle(`AURORA | ${user.username}'s Rank`)
-    .setThumbnail(user.displayAvatarURL({ size: 256 }))
-    .addFields(
-      { name: 'Level', value: String(profile.level), inline: true },
-      { name: 'Server rank', value: position ? `#${position}` : 'Unranked', inline: true },
-      { name: 'Messages', value: profile.messages.toLocaleString(), inline: true },
-      { name: 'XP progress', value: `${bar} ${progress}%\n${profile.currentXp} / ${profile.requiredXp} XP` },
-    )
-    .setTimestamp();
+  const embed = createEmbed({
+    title: `${user.username} • Level profile`,
+    description: `Your activity and progression in **${interaction.guild.name}**.`,
+    thumbnail: user.displayAvatarURL({ size: 256 }),
+    color: THEME.brand,
+    fields: [
+      { name: 'Level', value: `\`${profile.level}\``, inline: true },
+      { name: 'Server position', value: `\`${position ? `#${position}` : '—'}\``, inline: true },
+      { name: 'Messages', value: `\`${profile.messages.toLocaleString()}\``, inline: true },
+      { name: `XP progress • ${progress}%`, value: `${bar}\n\`${profile.currentXp.toLocaleString()} / ${profile.requiredXp.toLocaleString()} XP\`` },
+    ],
+    footer: `AURORA PRIME • ${interaction.guild.name}`,
+  });
   await interaction.reply({ embeds: [embed] });
 }

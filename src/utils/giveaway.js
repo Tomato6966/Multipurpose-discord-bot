@@ -1,6 +1,5 @@
-import { EmbedBuilder } from 'discord.js';
+import { createEmbed, THEME } from './embeds.js';
 import { randomInt } from 'node:crypto';
-import { config } from '../config.js';
 import { finishGiveaway, listActiveGiveaways, setGiveawayWinners } from '../database/giveaways.js';
 
 const timers = new Map();

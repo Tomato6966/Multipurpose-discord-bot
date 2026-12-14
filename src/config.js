@@ -12,5 +12,5 @@ export const config = Object.freeze({
   clientId: process.env.CLIENT_ID.trim(),
   devGuildId: process.env.DEV_GUILD_ID?.trim() || null,
   ownerId: process.env.OWNER_ID?.trim() || null,
-  embedColor: Number.parseInt(process.env.EMBED_COLOR || '5865F2', 16),
+  embedColor: Number.parseInt(process.env.EMBED_COLOR || '8797FF', 16),
 });

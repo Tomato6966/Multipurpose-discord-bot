@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { config } from '../../config.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { renderPollMessage } from '../../utils/poll.js';
 import { savePoll } from '../../database/polls.js';
 
 export const data = new SlashCommandBuilder()
@@ -13,23 +13,7 @@ export const data = new SlashCommandBuilder()
   .addStringOption((option) => option.setName('option4').setDescription('Fourth option.').setMaxLength(80))
   .addStringOption((option) => option.setName('option5').setDescription('Fifth option.').setMaxLength(80));
 
-function renderPoll(poll) {
-  const counts = poll.options.map((_, index) => Object.values(poll.votes).filter((vote) => vote === index).length);
-  const total = counts.reduce((sum, count) => sum + count, 0);
-  const fields = poll.options.map((option, index) => ({
-    name: `${index + 1}. ${option}`,
-    value: `**${counts[index]} vote(s)** · ${total ? Math.round(counts[index] / total * 100) : 0}%`,
-    inline: false,
-  }));
-
-  return new EmbedBuilder()
-    .setColor(poll.ended ? 0x747F8D : config.embedColor)
-    .setTitle('AURORA | Community Poll')
-    .setDescription(`**${poll.question}**\n\n${poll.ended ? 'Voting has ended.' : 'Select an option below to vote. Select your current choice again to remove your vote.'}`)
-    .addFields(fields)
-    .setFooter({ text: `${total} vote(s) · Poll ID: ${poll.id}` })
-    .setTimestamp(new Date(poll.createdAt));
-}
+function renderPoll(poll) { return renderPollMessage(poll); }
 
 export async function execute(interaction) {
   if (!interaction.inGuild() || !interaction.channel?.isTextBased() || !interaction.channel.send) {

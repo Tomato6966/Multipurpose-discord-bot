@@ -1,19 +1,21 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
-import { config } from '../config.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { createEmbed, THEME } from './embeds.js';
 
 export function renderSuggestion(suggestion) {
   const up = Object.values(suggestion.votes).filter((vote) => vote === 'up').length;
   const down = Object.values(suggestion.votes).filter((vote) => vote === 'down').length;
-  const embed = new EmbedBuilder()
-    .setColor(suggestion.status === 'Approved' ? 0x57F287 : suggestion.status === 'Rejected' ? 0xED4245 : config.embedColor)
-    .setTitle(`AURORA | Suggestion #${suggestion.id}`)
-    .setDescription(suggestion.content)
-    .addFields(
+  const embed = createEmbed({
+    title: `Suggestion #${suggestion.id}`,
+    description: suggestion.content,
+    color: suggestion.status === 'Approved' ? THEME.success : suggestion.status === 'Rejected' ? THEME.danger : THEME.brand,
+    fields: [
       { name: 'Submitted by', value: `<@${suggestion.userId}>`, inline: true },
       { name: 'Status', value: suggestion.status, inline: true },
-      { name: 'Community votes', value: `👍 ${up}  ·  👎 ${down}`, inline: true },
-    )
-    .setTimestamp(new Date(suggestion.createdAt));
+      { name: 'Community votes', value: `▲ ${up}  ·  ▼ ${down}`, inline: true },
+    ],
+    footer: 'AURORA PRIME • Suggestion review',
+    timestamp: new Date(suggestion.createdAt),
+  });
   if (suggestion.reviewerId) embed.addFields({ name: 'Reviewed by', value: `<@${suggestion.reviewerId}>`, inline: true });
   return embed;
 }

@@ -1,17 +1,20 @@
-import { EmbedBuilder } from 'discord.js';
-import { config } from '../config.js';
+import { createEmbed, THEME } from './embeds.js';
 
 export function renderPollMessage(poll) {
-  const counts = poll.options.map((_, index) => Object.values(poll.votes).filter((vote) => vote === index).length);
+  const votes = poll.votes ?? {};
+  const counts = poll.options.map((_, index) => Object.values(votes).filter((vote) => vote === index).length);
   const total = counts.reduce((sum, count) => sum + count, 0);
-  return new EmbedBuilder()
-    .setColor(poll.ended ? 0x747F8D : config.embedColor)
-    .setTitle('AURORA | Community Poll')
-    .setDescription(`**${poll.question}**\n\n${poll.ended ? 'Voting has ended.' : 'Select an option below to vote. Select your current choice again to remove your vote.'}`)
-    .addFields(poll.options.map((option, index) => ({
-      name: `${index + 1}. ${option}`,
-      value: `**${counts[index]} vote(s)** · ${total ? Math.round(counts[index] / total * 100) : 0}%`,
-    })))
-    .setFooter({ text: `${total} vote(s) · Poll ID: ${poll.id}` })
-    .setTimestamp(new Date(poll.createdAt));
+  const fields = poll.options.map((option, index) => {
+    const percent = total ? Math.round(counts[index] / total * 100) : 0;
+    const bar = '▰'.repeat(Math.round(percent / 10)) + '▱'.repeat(10 - Math.round(percent / 10));
+    return { name: `${index + 1}. ${option}`, value: `${bar}  **${percent}%**  ·  ${counts[index]} vote(s)` };
+  });
+  return createEmbed({
+    title: poll.ended ? 'Poll results' : 'Community poll',
+    description: `**${poll.question}**\n\n${poll.ended ? 'Voting has closed.' : 'Choose an option below to cast your vote. Select your choice again to remove it.'}`,
+    color: poll.ended ? THEME.muted : THEME.brand,
+    fields,
+    footer: `${total} votes • Poll ID ${poll.id}`,
+    timestamp: new Date(poll.createdAt),
+  });
 }
