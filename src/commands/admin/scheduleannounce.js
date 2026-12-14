@@ -66,7 +66,7 @@ export async function execute(interaction, client) {
     await createScheduledAnnouncement(record);
     await scheduleAnnouncement(client, record);
     await interaction.reply({
-      content: `Announcement scheduled for <t:\${Math.floor(new Date(record.scheduledAt).getTime() / 1000)}:F> in <#\${channel.id}>. ID: \`\${record.id}\`.`,
+      content: `Announcement scheduled for <t:${Math.floor(new Date(record.scheduledAt).getTime() / 1000)}:F> in <#${channel.id}>. ID: \`${record.id}\`.`,
       ephemeral: true,
     });
     return;
@@ -75,7 +75,7 @@ export async function execute(interaction, client) {
     const records = await listScheduledAnnouncements(interaction.guildId);
     await interaction.reply({
       content: records.length
-        ? records.slice(0, 15).map((item) => `• \`\${item.id}\` — <t:\${Math.floor(new Date(item.scheduledAt).getTime() / 1000)}:R> — <#\${item.channelId}> — \${item.title || item.message.slice(0, 70)}`).join('\\n')
+        ? records.slice(0, 15).map((item) => `• \`${item.id}\` — <t:${Math.floor(new Date(item.scheduledAt).getTime() / 1000)}:R> — <#${item.channelId}> — ${item.title || item.message.slice(0, 70)}`).join('\n')
         : 'There are no scheduled announcements.',
       ephemeral: true,
     });
@@ -88,5 +88,5 @@ export async function execute(interaction, client) {
     return;
   }
   cancelAnnouncementTimer(id);
-  await interaction.reply({ content: `Scheduled announcement \`\${id}\` cancelled.`, ephemeral: true });
+  await interaction.reply({ content: `Scheduled announcement \`${id}\` cancelled.`, ephemeral: true });
 }
