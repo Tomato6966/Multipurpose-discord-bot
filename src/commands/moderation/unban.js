@@ -1,5 +1,5 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, successEmbed, errorEmbed } from '../../utils/embeds.js';
 import { requireBotPermission, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
@@ -19,7 +19,7 @@ export async function execute(interaction) {
   try {
     const ban = await interaction.guild.bans.fetch(user.id).catch(() => null);
     if (!ban) {
-      await interaction.reply({ content: 'That user is not currently banned in this server.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ embeds: [errorEmbed('That user is not currently banned in this server.')], flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -27,14 +27,14 @@ export async function execute(interaction) {
     await sendModerationLog(interaction, { action: 'Unban', target: user, reason });
     await interaction.reply({
       embeds: [createEmbed({
-        title: 'AURORA | User Unbanned',
+        title: 'Member unbanned',
         description: `**${user.tag}** can now rejoin the server.`,
         fields: [{ name: 'Reason', value: reason }],
-        color: 0x57F287,
+        color: 0x43C99A,
       })],
     });
   } catch (error) {
     console.error('Unban failed:', error);
-    await interaction.reply({ content: 'The unban failed. Check my Ban Members permission.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [errorEmbed('The unban failed. Check AURORA’s Ban Members permission.')], flags: MessageFlags.Ephemeral });
   }
 }

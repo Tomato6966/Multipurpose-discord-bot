@@ -1,5 +1,5 @@
 import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 
 export const data = new SlashCommandBuilder()
   .setName('lock')
@@ -10,19 +10,19 @@ export const data = new SlashCommandBuilder()
 
 export async function execute(interaction) {
   if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
-    await interaction.reply({ content: 'You need Manage Channels permission.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [errorEmbed('You need Manage Channels permission.')], flags: MessageFlags.Ephemeral });
     return;
   }
   const channel = interaction.options.getChannel('channel') ?? interaction.channel;
   if (!channel?.isTextBased() || !channel.permissionOverwrites) {
-    await interaction.reply({ content: 'Choose a supported text channel.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [errorEmbed('Choose a supported text channel.')], flags: MessageFlags.Ephemeral });
     return;
   }
   if (!interaction.appPermissions?.has(PermissionFlagsBits.ManageChannels)) {
-    await interaction.reply({ content: 'I need Manage Channels permission.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [errorEmbed('AURORA needs Manage Channels permission.')], flags: MessageFlags.Ephemeral });
     return;
   }
   const reason = interaction.options.getString('reason') || 'Channel locked by moderator';
   await channel.permissionOverwrites.edit(interaction.guild.roles.everyone, { SendMessages: false }, { reason });
-  await interaction.reply({ embeds: [createEmbed({ title: 'AURORA | Channel Locked', description: ` <#${channel.id}> is now locked.\nReason: ${reason}`, color: 0xED4245 })] });
+  await interaction.reply({ embeds: [createEmbed({ title: 'Channel locked', description: `<#${channel.id}> is now locked.\n\n**Reason**\n${reason}`, color: 0xF0788C })] });
 }

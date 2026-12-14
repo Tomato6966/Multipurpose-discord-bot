@@ -1,5 +1,5 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 import { fetchTargetMember, requireBotPermission, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
@@ -19,7 +19,7 @@ export async function execute(interaction) {
 
   const botMember = interaction.guild.members.me ?? await interaction.guild.members.fetchMe();
   if (!member.bannable || member.roles.highest.position >= botMember.roles.highest.position) {
-    return interaction.reply({ content: 'I cannot softban this member because of role hierarchy or missing permissions.', ephemeral: true });
+    return interaction.reply({ embeds: [errorEmbed('AURORA cannot softban this member because of role hierarchy or missing permissions.')], ephemeral: true });
   }
 
   const reason = interaction.options.getString('reason') || 'No reason provided';
@@ -37,15 +37,15 @@ export async function execute(interaction) {
 
     await interaction.reply({
       embeds: [createEmbed({
-        title: 'AURORA | Softban Complete',
+        title: 'Softban completed',
         description: `**${user.tag}** was banned and immediately unbanned. Their messages from the previous 7 days were deleted.`,
         fields: [{ name: 'Reason', value: reason }],
-        color: 0xED4245,
+        color: 0xF0788C,
       })],
       allowedMentions: { parse: [] },
     });
   } catch (error) {
     console.error('Softban failed:', error);
-    await interaction.reply({ content: 'Softban failed. Check my Ban Members permission and role hierarchy.', ephemeral: true });
+    await interaction.reply({ embeds: [errorEmbed('Softban failed. Check AURORA’s Ban Members permission and role hierarchy.')], ephemeral: true });
   }
 }

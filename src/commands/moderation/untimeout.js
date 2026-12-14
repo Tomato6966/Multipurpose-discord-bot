@@ -1,5 +1,5 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 import { fetchTargetMember, requireBotPermission, requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
@@ -19,7 +19,7 @@ export async function execute(interaction) {
   if (!member) return;
 
   if (!member.communicationDisabledUntilTimestamp || member.communicationDisabledUntilTimestamp <= Date.now()) {
-    await interaction.reply({ content: 'That member does not have an active timeout.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [errorEmbed('That member does not have an active timeout.')], flags: MessageFlags.Ephemeral });
     return;
   }
 
@@ -28,14 +28,14 @@ export async function execute(interaction) {
     await sendModerationLog(interaction, { action: 'Timeout Removed', target: user, reason });
     await interaction.reply({
       embeds: [createEmbed({
-        title: 'AURORA | Timeout Removed',
+        title: 'Timeout removed',
         description: `The timeout was removed from **${user.tag}**.`,
         fields: [{ name: 'Reason', value: reason }],
-        color: 0x57F287,
+        color: 0x43C99A,
       })],
     });
   } catch (error) {
     console.error('Timeout removal failed:', error);
-    await interaction.reply({ content: 'Could not remove the timeout. Check my role position and Moderate Members permission.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [errorEmbed('Could not remove the timeout. Check AURORA’s role position and Moderate Members permission.')], flags: MessageFlags.Ephemeral });
   }
 }

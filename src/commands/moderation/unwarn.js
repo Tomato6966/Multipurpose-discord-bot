@@ -1,6 +1,6 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { removeWarning } from '../../database/warnings.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { createEmbed, errorEmbed } from '../../utils/embeds.js';
 import { requireModerationContext, sendModerationLog } from '../../utils/moderation.js';
 
 export const data = new SlashCommandBuilder()
@@ -16,16 +16,16 @@ export async function execute(interaction) {
   const warningId = interaction.options.getInteger('warning_id', true);
   const removed = await removeWarning(interaction.guildId, user.id, warningId);
   if (!removed) {
-    await interaction.reply({ content: `Warning #${warningId} was not found for that user.`, ephemeral: true });
+    await interaction.reply({ embeds: [errorEmbed(`Warning #${warningId} was not found for that user.`)], ephemeral: true });
     return;
   }
 
   await sendModerationLog(interaction, { action: 'Unwarn', target: user, reason: `Removed warning #${warningId}: ${removed.reason}` });
   await interaction.reply({
     embeds: [createEmbed({
-      title: 'AURORA | Warning Removed',
+      title: 'Warning removed',
       description: `Removed warning **#${warningId}** from <@${user.id}>.`,
-      color: 0x57F287,
+      color: 0x43C99A,
     })],
   });
 }
