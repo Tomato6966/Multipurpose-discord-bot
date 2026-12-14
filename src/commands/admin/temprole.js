@@ -57,8 +57,8 @@ export async function execute(interaction, client) {
       cancelScheduledTemporaryRole(record.id);
       await finishTemporaryRole(record.id, 'cancelled');
       await interaction.editReply(member && role
-        ? `Temporary assignment \`\${record.id}\` ended. <@&\${record.roleId}> was removed from <@\${record.userId}> if it was still assigned.`
-        : `Temporary assignment \`\${record.id}\` ended. The member or role no longer exists, so no role change was needed.`);
+        ? `Temporary assignment \`${record.id}\` ended. <@&${record.roleId}> was removed from <@${record.userId}> if it was still assigned.`
+        : `Temporary assignment \`${record.id}\` ended. The member or role no longer exists, so no role change was needed.`);
     } catch (error) {
       console.error(`Could not remove temporary role assignment (${record.id}):`, error);
       await interaction.editReply('I could not end that assignment. Check my permissions and role hierarchy; the expiry timer remains active.');
