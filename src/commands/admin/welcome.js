@@ -7,9 +7,19 @@ export const data = new SlashCommandBuilder()
   .setDescription('Configure the server welcome message.')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
   .addSubcommand((subcommand) => subcommand.setName('set').setDescription('Set a custom welcome message.')
-    .addStringOption((option) => option.setName('message').setDescription('Use {user}, {server}, and {memberCount} as placeholders.').setRequired(true).setMinLength(5).setMaxLength(1000)))
+    .addStringOption((option) => option.setName('message').setDescription('Use {user}, {username}, {server}, {memberCount}, and {userId}.').setRequired(true).setMinLength(5).setMaxLength(1000)))
   .addSubcommand((subcommand) => subcommand.setName('reset').setDescription('Restore the default welcome message.'))
-  .addSubcommand((subcommand) => subcommand.setName('status').setDescription('View the current welcome configuration.'));
+  .addSubcommand((subcommand) => subcommand.setName('status').setDescription('View the current welcome configuration.'))
+  .addSubcommand((subcommand) => subcommand.setName('preview').setDescription('Preview the welcome message as it would appear for you.'));
+
+function renderWelcome(template, interaction) {
+  return template
+    .replaceAll('{user}', interaction.user.toString())
+    .replaceAll('{username}', interaction.user.username)
+    .replaceAll('{server}', interaction.guild.name)
+    .replaceAll('{memberCount}', String(interaction.guild.memberCount))
+    .replaceAll('{userId}', interaction.user.id);
+}
 
 export async function execute(interaction) {
   if (!interaction.inGuild()) {
@@ -23,17 +33,12 @@ export async function execute(interaction) {
 
   const action = interaction.options.getSubcommand();
   if (action === 'set') {
-    const message = interaction.options.getString('message', true);
+    const message = interaction.options.getString('message', true).trim();
     await updateGuildSetting(interaction.guildId, 'welcomeMessage', message);
     await interaction.reply({
-      embeds: [createEmbed({
-        title: 'AURORA | Welcome Message Updated',
-        description: message
-          .replaceAll('{user}', interaction.user.toString())
-          .replaceAll('{server}', interaction.guild.name)
-          .replaceAll('{memberCount}', String(interaction.guild.memberCount)),
-      })],
+      embeds: [createEmbed({ title: 'AURORA | Welcome Message Updated', description: renderWelcome(message, interaction) })],
       ephemeral: true,
+      allowedMentions: { parse: [] },
     });
     return;
   }
@@ -45,6 +50,20 @@ export async function execute(interaction) {
   }
 
   const settings = await getGuildSettings(interaction.guildId);
+  const template = settings.welcomeMessage || 'Welcome {user} to **{server}**. You are member **#{memberCount}**.';
+  if (action === 'preview') {
+    await interaction.reply({
+      embeds: [createEmbed({
+        title: 'AURORA | Welcome Preview',
+        description: renderWelcome(template, interaction),
+        color: 0x57F287,
+      }).setThumbnail(interaction.user.displayAvatarURL({ size: 256 }))],
+      ephemeral: true,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
   await interaction.reply({
     embeds: [createEmbed({
       title: 'AURORA | Welcome Configuration',

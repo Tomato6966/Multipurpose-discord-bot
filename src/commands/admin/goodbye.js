@@ -102,6 +102,25 @@ export async function execute(interaction) {
   }
 
   const settings = await getGuildSettings(interaction.guildId);
+  if (action === 'preview') {
+    const template = settings.goodbyeMessage || '**{username}** has left **{server}**.';
+    const preview = template
+      .replaceAll('{user}', interaction.user.toString())
+      .replaceAll('{username}', interaction.user.username)
+      .replaceAll('{server}', interaction.guild.name)
+      .replaceAll('{memberCount}', String(Math.max(0, interaction.guild.memberCount - 1)))
+      .replaceAll('{userId}', interaction.user.id);
+    await interaction.reply({
+      embeds: [createEmbed({
+        title: 'AURORA | Goodbye Preview',
+        description: preview,
+        color: 0xED4245,
+      }).setThumbnail(interaction.user.displayAvatarURL({ size: 256 }))],
+      ephemeral: true,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
   await interaction.reply({
     embeds: [createEmbed({
       title: 'AURORA | Goodbye Configuration',
