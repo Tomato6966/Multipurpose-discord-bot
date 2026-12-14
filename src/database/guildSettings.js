@@ -19,6 +19,7 @@ const defaults = Object.freeze({
   autoRoleId: null,
   inviteFilterEnabled: false,
   antiSpamEnabled: false,
+  levelsEnabled: false,
 });
 
 async function loadStore() {

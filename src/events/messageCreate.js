@@ -1,6 +1,7 @@
 import { Events, PermissionFlagsBits } from 'discord.js';
 import { getGuildSettings } from '../database/guildSettings.js';
 import { createEmbed } from '../utils/embeds.js';
+import { addMessageXp } from '../database/levels.js';
 
 const INVITE_PATTERN = /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg\/[a-z0-9-]+|discord(?:app)?\.com\/invite\/[a-z0-9-]+)/i;
 const WINDOW_MS = 5000;
@@ -27,6 +28,19 @@ export async function execute(message) {
   try {
     const settings = await getGuildSettings(message.guild.id);
     const trusted = message.member.permissions.has(PermissionFlagsBits.ManageGuild);
+    if (settings.levelsEnabled && message.content.trim().length >= 3) {
+      const result = await addMessageXp(message.guild.id, message.author.id);
+      if (result?.leveledUp) {
+        await message.channel.send({
+          embeds: [createEmbed({
+            title: 'AURORA | Level Up',
+            description: `<@${message.author.id}> reached **Level ${result.level}**.`,
+            color: 0x57F287,
+          })],
+          allowedMentions: { users: [message.author.id] },
+        });
+      }
+    }
     const botMember = message.guild.members.me;
     const canDelete = botMember?.permissionsIn(message.channel).has(PermissionFlagsBits.ManageMessages);
 
