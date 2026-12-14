@@ -35,22 +35,19 @@ export async function findOpenTicket(guildId, userId) {
   const records = await load();
   return records.find((ticket) => ticket.guildId === guildId && ticket.userId === userId && ticket.status === 'open') ?? null;
 }
-
 export async function findTicketByChannel(channelId) {
   const records = await load();
   return records.find((ticket) => ticket.channelId === channelId) ?? null;
 }
-
 export async function createTicket(record) {
   const records = await load();
   const existing = records.find((ticket) => ticket.guildId === record.guildId && ticket.userId === record.userId && ticket.status === 'open');
   if (existing) return { created: false, ticket: existing };
-  const ticket = { ...record, status: 'open', createdAt: new Date().toISOString(), closedAt: null };
+  const ticket = { ...record, status: 'open', assignedTo: null, createdAt: new Date().toISOString(), closedAt: null };
   records.push(ticket);
   await save();
   return { created: true, ticket };
 }
-
 export async function closeTicket(channelId, closedBy) {
   const records = await load();
   const ticket = records.find((item) => item.channelId === channelId && item.status === 'open');
@@ -61,7 +58,6 @@ export async function closeTicket(channelId, closedBy) {
   await save();
   return ticket;
 }
-
 export async function reopenTicket(channelId) {
   const records = await load();
   const ticket = records.find((item) => item.channelId === channelId);
@@ -72,7 +68,6 @@ export async function reopenTicket(channelId) {
   await save();
   return ticket;
 }
-
 export async function updateTicketParticipant(channelId, userId, action) {
   const records = await load();
   const ticket = records.find((item) => item.channelId === channelId && item.status === 'open');
@@ -82,4 +77,13 @@ export async function updateTicketParticipant(channelId, userId, action) {
   if (action === 'remove') ticket.participants = ticket.participants.filter((id) => id !== userId);
   await save();
   return ticket;
+}
+export async function claimTicket(channelId, staffId) {
+  const records = await load();
+  const ticket = records.find((item) => item.channelId === channelId && item.status === 'open');
+  if (!ticket) return null;
+  if (ticket.assignedTo && ticket.assignedTo !== staffId) return { conflict: true, ticket };
+  ticket.assignedTo = staffId;
+  await save();
+  return { conflict: false, ticket };
 }

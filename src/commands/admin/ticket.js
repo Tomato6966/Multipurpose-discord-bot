@@ -1,6 +1,6 @@
-import { ActionRowBuilder, ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { createEmbed, errorEmbed, successEmbed } from '../../utils/embeds.js';
-import { findTicketByChannel, updateTicketParticipant, closeTicket } from '../../database/tickets.js';
+import { findTicketByChannel, updateTicketParticipant, closeTicket, claimTicket } from '../../database/tickets.js';
 
 export const data = new SlashCommandBuilder()
   .setName('ticket').setDescription('Configure and manage private support tickets.')
@@ -8,10 +8,11 @@ export const data = new SlashCommandBuilder()
     .addChannelOption((o) => o.setName('channel').setDescription('Panel channel').addChannelTypes(ChannelType.GuildText).setRequired(true))
     .addChannelOption((o) => o.setName('category').setDescription('Optional category for new tickets').addChannelTypes(ChannelType.GuildCategory)))
   .addSubcommand((s) => s.setName('close').setDescription('Close this ticket.'))
-  .addSubcommand((s) => s.setName('add').setDescription('Add a member to this ticket.')
-    .addUserOption((o) => o.setName('user').setDescription('Member to add').setRequired(true)))
-  .addSubcommand((s) => s.setName('remove').setDescription('Remove a member from this ticket.')
-    .addUserOption((o) => o.setName('user').setDescription('Member to remove').setRequired(true)));
+  .addSubcommand((s) => s.setName('add').setDescription('Add a member to this ticket.').addUserOption((o) => o.setName('user').setDescription('Member to add').setRequired(true)))
+  .addSubcommand((s) => s.setName('remove').setDescription('Remove a member from this ticket.').addUserOption((o) => o.setName('user').setDescription('Member to remove').setRequired(true)))
+  .addSubcommand((s) => s.setName('claim').setDescription('Assign this ticket to yourself.'))
+  .addSubcommand((s) => s.setName('rename').setDescription('Rename this ticket channel.').addStringOption((o) => o.setName('name').setDescription('New channel name').setMinLength(2).setMaxLength(90).setRequired(true)))
+  .addSubcommand((s) => s.setName('transcript').setDescription('Export the ticket conversation as a text file.'));
 
 export async function execute(interaction) {
   const sub = interaction.options.getSubcommand();
@@ -27,10 +28,15 @@ export async function execute(interaction) {
     await channel.send({ embeds: [createEmbed({ title: 'AURORA PRIME | Support Center', description: 'Need help? Open a private support ticket using the button below. Please create one ticket per issue.', color: 0x5865F2 })], components: [row] });
     await interaction.reply({ embeds: [successEmbed(`Ticket panel posted in ${channel}.`)], flags: MessageFlags.Ephemeral }); return;
   }
+
+  const ticket = await findTicketByChannel(interaction.channelId);
+  if (!ticket) {
+    await interaction.reply({ embeds: [errorEmbed('This command must be used inside an AURORA ticket channel.')], flags: MessageFlags.Ephemeral }); return;
+  }
+
   if (sub === 'close') {
-    const ticket = await findTicketByChannel(interaction.channelId);
-    if (!ticket || ticket.status !== 'open') {
-      await interaction.reply({ embeds: [errorEmbed('This channel is not an open AURORA ticket.')], flags: MessageFlags.Ephemeral }); return;
+    if (ticket.status !== 'open') {
+      await interaction.reply({ embeds: [errorEmbed('This ticket is already closed.')], flags: MessageFlags.Ephemeral }); return;
     }
     if (ticket.userId !== interaction.user.id && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
       await interaction.reply({ embeds: [errorEmbed('Only the ticket creator or staff with Manage Channels can close this ticket.')], flags: MessageFlags.Ephemeral }); return;
@@ -41,13 +47,62 @@ export async function execute(interaction) {
     await interaction.channel.send({ embeds: [createEmbed({ title: 'Ticket Closed', description: `Closed by <@${interaction.user.id}>. Staff can still access this channel.`, color: 0xED4245 })] });
     await interaction.reply({ content: 'Ticket closed.', flags: MessageFlags.Ephemeral }); return;
   }
+
   if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
-    await interaction.reply({ embeds: [errorEmbed('You need Manage Channels permission.')], flags: MessageFlags.Ephemeral }); return;
+    await interaction.reply({ embeds: [errorEmbed('You need Manage Channels permission for this action.')], flags: MessageFlags.Ephemeral }); return;
   }
-  const ticket = await findTicketByChannel(interaction.channelId);
-  if (!ticket || ticket.status !== 'open') {
-    await interaction.reply({ embeds: [errorEmbed('Use this command inside an open ticket channel.')], flags: MessageFlags.Ephemeral }); return;
+  if (ticket.status !== 'open' && sub !== 'transcript') {
+    await interaction.reply({ embeds: [errorEmbed('This ticket is closed. Only transcript export is available.')], flags: MessageFlags.Ephemeral }); return;
   }
+
+  if (sub === 'claim') {
+    const result = await claimTicket(interaction.channelId, interaction.user.id);
+    if (!result) {
+      await interaction.reply({ embeds: [errorEmbed('This ticket is no longer open.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    if (result.conflict) {
+      await interaction.reply({ embeds: [errorEmbed(`This ticket is already claimed by <@${result.ticket.assignedTo}>.`)], flags: MessageFlags.Ephemeral }); return;
+    }
+    await interaction.reply({ embeds: [successEmbed(`You are now assigned to ${interaction.channel}.`)] });
+    await interaction.channel.send({ content: `<@${interaction.user.id}> claimed this ticket.` });
+    return;
+  }
+
+  if (sub === 'rename') {
+    const rawName = interaction.options.getString('name', true);
+    const name = rawName.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 90);
+    if (!name) {
+      await interaction.reply({ embeds: [errorEmbed('Use at least one letter or number in the channel name.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    await interaction.channel.setName(name, `Ticket renamed by ${interaction.user.tag}`);
+    await interaction.reply({ embeds: [successEmbed(`Ticket renamed to **${name}**.`)] });
+    return;
+  }
+
+  if (sub === 'transcript') {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const messages = [];
+    let before;
+    for (let page = 0; page < 10; page++) {
+      const batch = await interaction.channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) });
+      if (!batch.size) break;
+      messages.push(...batch.values());
+      before = batch.last().id;
+      if (batch.size < 100) break;
+    }
+    messages.sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    const lines = messages.map((message) => {
+      const stamp = new Date(message.createdTimestamp).toISOString();
+      const body = message.content?.replace(/\r/g, '') || '[No text content]';
+      const attachments = [...message.attachments.values()].map((file) => file.url).join(' ');
+      return `[${stamp}] ${message.author.tag}: ${body}${attachments ? `\nAttachments: ${attachments}` : ''}`;
+    });
+    const transcript = `AURORA PRIME TICKET TRANSCRIPT\nChannel: #${interaction.channel.name} (${interaction.channelId})\nOwner: ${ticket.userId}\nCreated: ${ticket.createdAt}\nStatus: ${ticket.status}\n\n${lines.join('\n\n')}`;
+    const attachment = new AttachmentBuilder(Buffer.from(transcript, 'utf8'), { name: `ticket-${interaction.channelId}-transcript.txt` });
+    await interaction.editReply({ content: `Transcript exported (${messages.length} messages).`, files: [attachment] });
+    return;
+  }
+
   const user = interaction.options.getUser('user', true);
   if (user.bot || (sub === 'remove' && user.id === ticket.userId)) {
     await interaction.reply({ embeds: [errorEmbed('That member cannot be removed or added.')], flags: MessageFlags.Ephemeral }); return;
@@ -56,7 +111,7 @@ export async function execute(interaction) {
     await interaction.channel.permissionOverwrites.edit(user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true });
     await updateTicketParticipant(interaction.channelId, user.id, 'add');
     await interaction.reply({ embeds: [successEmbed(`Added ${user} to this ticket.`)] });
-  } else {
+  } else if (sub === 'remove') {
     await interaction.channel.permissionOverwrites.delete(user.id).catch(() => null);
     await updateTicketParticipant(interaction.channelId, user.id, 'remove');
     await interaction.reply({ embeds: [successEmbed(`Removed ${user} from this ticket.`)] });
