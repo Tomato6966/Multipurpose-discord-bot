@@ -1,6 +1,7 @@
 import { Events } from 'discord.js';
 import { getGuildSettings } from '../database/guildSettings.js';
-import { createEmbed } from '../utils/embeds.js';
+import { sendAuditLog } from '../utils/auditLog.js';
+import { THEME } from '../utils/embeds.js';
 
 export const name = Events.GuildMemberUpdate;
 
@@ -9,7 +10,8 @@ export async function execute(oldMember, newMember) {
   if (oldMember.nickname !== newMember.nickname) {
     changes.push({
       name: 'Nickname',
-      value: `Before: **${oldMember.nickname ?? oldMember.user.username}**\nAfter: **${newMember.nickname ?? newMember.user.username}**`,
+      value: `Before: **${oldMember.nickname ?? oldMember.user.username}**
+After: **${newMember.nickname ?? newMember.user.username}**`,
     });
   }
 
@@ -21,17 +23,12 @@ export async function execute(oldMember, newMember) {
 
   try {
     const settings = await getGuildSettings(newMember.guild.id);
-    if (!settings.logChannelId) return;
-    const channel = await newMember.guild.channels.fetch(settings.logChannelId).catch(() => null);
-    if (!channel?.isTextBased() || !channel.isSendable()) return;
-    await channel.send({
-      embeds: [createEmbed({
-        title: 'Member Updated',
-        description: `Member: <@${newMember.id}> (${newMember.user.tag})`,
-        fields: changes,
-        color: 0xFEE75C,
-      })],
-      allowedMentions: { parse: [] },
+    await sendAuditLog(newMember.guild, settings, {
+      title: 'Member Updated',
+      description: `**Member**
+<@${newMember.id}> (${newMember.user.tag})`,
+      fields: changes,
+      color: THEME.warning,
     });
   } catch (error) {
     console.error(`Member update log failed for guild ${newMember.guild.id}:`, error);
