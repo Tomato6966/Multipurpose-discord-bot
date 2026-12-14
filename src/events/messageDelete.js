@@ -18,9 +18,7 @@ ${message.author ? `<@${message.author.id}> (${message.author.tag})` : 'Unknown'
 <#${message.channelId}>`,
         `**Content**
 ${message.content?.trim()?.slice(0, 1500) || 'Unavailable (uncached or empty).'}`,
-      ].join('
-
-'),
+      ].join('\\n\\n'),
       color: THEME.danger,
     });
   } catch (error) {
