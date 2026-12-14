@@ -1,6 +1,8 @@
 import { Events, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { getGuildSettings, updateGuildSetting } from '../database/guildSettings.js';
 import { createEmbed } from '../utils/embeds.js';
+import { votePoll } from '../database/polls.js';
+import { renderPollMessage } from '../utils/poll.js';
 
 const setupKeys = new Set(['welcomeChannelId', 'modLogChannelId', 'logChannelId', 'verificationChannelId']);
 const setupLabels = {
@@ -48,6 +50,27 @@ export async function execute(interaction, client) {
     await interaction.followUp({
       content: `${setupLabels[key]} saved.`,
       flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('aurora_poll:')) {
+    const [, pollId, rawIndex] = interaction.customId.split(':');
+    const optionIndex = Number(rawIndex);
+    const result = await votePoll(pollId, interaction.user.id, optionIndex);
+
+    if (!result.poll || result.poll.guildId !== interaction.guildId) {
+      await interaction.reply({ content: 'This poll is no longer available.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    if (result.status === 'unavailable') {
+      await interaction.reply({ content: 'Voting for this poll has ended.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    await interaction.update({
+      embeds: [renderPollMessage(result.poll)],
+      components: result.poll.ended ? [] : interaction.message.components,
     });
     return;
   }
