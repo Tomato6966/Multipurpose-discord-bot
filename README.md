@@ -70,6 +70,19 @@ Bot help and information, server/member/channel/role information, avatars, permi
 
 Use `/help` in Discord for the commands currently registered by the bot. Command availability also depends on the bot's permissions and the server's configuration.
 
+## Interface and embed standards
+
+AURORA PRIME uses a shared presentation system in `src/utils/embeds.js`. New and updated commands should use `createEmbed`, `successEmbed`, `errorEmbed`, `warningEmbed`, or `infoEmbed` instead of creating one-off embed styles.
+
+- Use concise, descriptive titles without repeating the bot name.
+- Keep the brand header, footer, timestamp, and palette consistent.
+- Use brand, success, warning, danger, and muted colours only for their intended meaning.
+- Prefer short descriptions and clearly named fields; avoid dense walls of text.
+- Use ephemeral replies for private configuration feedback and public embeds for community-facing panels.
+- Keep buttons and select menus labelled with clear actions; destructive actions should use danger styling.
+- Reuse shared renderers for persistent messages such as polls, giveaways, suggestions, tickets, and verification panels.
+- New features must follow the same visual language and must not introduce unrelated colours, title prefixes, or one-off embed layouts.
+
 ## Project structure
 
 - `src/commands/` — slash-command modules grouped by purpose
