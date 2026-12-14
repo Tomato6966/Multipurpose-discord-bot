@@ -44,12 +44,7 @@ export async function requireBotPermission(interaction, permission) {
 
 export async function sendModerationLog(interaction, { action, target, reason, duration }) {
   try {
-    const settings = await getGuildSettings(interaction.guildId);
-    if (!settings.modLogChannelId) return;
-
-    const channel = await interaction.guild.channels.fetch(settings.modLogChannelId).catch(() => null);
-    if (!channel?.isTextBased() || !channel.isSendable()) return;
-
+    // Case storage is independent of optional moderation-log channel configuration.
     const record = await createModerationCase(interaction.guildId, {
       action,
       targetId: target.id,
@@ -58,6 +53,12 @@ export async function sendModerationLog(interaction, { action, target, reason, d
       reason,
       duration,
     });
+
+    const settings = await getGuildSettings(interaction.guildId);
+    if (!settings.modLogChannelId) return;
+
+    const channel = await interaction.guild.channels.fetch(settings.modLogChannelId).catch(() => null);
+    if (!channel?.isTextBased() || !channel.isSendable()) return;
 
     const fields = [
       { name: 'Case ID', value: `#${record.id}`, inline: true },
