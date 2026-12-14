@@ -15,14 +15,12 @@ async function readStore() {
     throw error;
   }
 }
-
 async function writeStore(store) {
   await mkdir(root, { recursive: true });
   const temporaryPath = `${filePath}.tmp`;
   await writeFile(temporaryPath, JSON.stringify(store, null, 2));
   await rename(temporaryPath, filePath);
 }
-
 function mutate(callback) {
   const operation = queue.then(async () => {
     const store = await readStore();
@@ -33,26 +31,27 @@ function mutate(callback) {
   queue = operation.catch(() => {});
   return operation;
 }
-
 export async function savePoll(poll) {
-  return mutate((store) => {
-    store[poll.id] = poll;
-    return poll;
-  });
+  return mutate((store) => { store[poll.id] = poll; return poll; });
 }
-
 export async function getPoll(id) {
   await queue;
   const store = await readStore();
   return store[id] ?? null;
 }
-
+export async function listPolls(guildId, status = 'all', limit = 10) {
+  await queue;
+  const store = await readStore();
+  return Object.values(store)
+    .filter((poll) => poll.guildId === guildId && (status === 'all' || (status === 'active' ? !poll.ended : poll.ended)))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit);
+}
 export async function votePoll(id, userId, optionIndex) {
   return mutate((store) => {
     const poll = store[id];
-    if (!poll || poll.ended || !Number.isInteger(optionIndex) || !poll.options[optionIndex]) {
-      return { status: 'unavailable', poll: poll ?? null };
-    }
+    if (!poll || poll.ended || !Number.isInteger(optionIndex) || !poll.options[optionIndex]) return { status: 'unavailable', poll: poll ?? null };
+    poll.votes ??= {};
     const previous = poll.votes[userId];
     if (previous === optionIndex) {
       delete poll.votes[userId];
@@ -62,11 +61,10 @@ export async function votePoll(id, userId, optionIndex) {
     return { status: previous === undefined ? 'added' : 'changed', poll };
   });
 }
-
 export async function closePoll(id) {
   return mutate((store) => {
     const poll = store[id];
-    if (!poll) return null;
+    if (!poll || poll.ended) return null;
     poll.ended = true;
     poll.endedAt = new Date().toISOString();
     return poll;
