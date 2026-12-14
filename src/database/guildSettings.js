@@ -10,6 +10,7 @@ let writeQueue = Promise.resolve();
 
 const defaults = Object.freeze({
   welcomeChannelId: null,
+  goodbyeChannelId: null,
   modLogChannelId: null,
   logChannelId: null,
   verificationChannelId: null,
