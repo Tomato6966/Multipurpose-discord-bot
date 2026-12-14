@@ -36,7 +36,7 @@ export async function execute(interaction, client) {
     const records = await listTemporaryRoles(interaction.guildId);
     await interaction.reply({
       content: records.length
-        ? records.slice(0, 20).map((item) => `• <@\${item.userId}> — <@&\${item.roleId}> — expires <t:\${Math.floor(new Date(item.expiresAt).getTime() / 1000)}:R> — \`\${item.id}\``).join('\\n')
+        ? records.slice(0, 20).map((item) => `• <@${item.userId}> — <@&${item.roleId}> — expires <t:${Math.floor(new Date(item.expiresAt).getTime() / 1000)}:R> — \`${item.id}\``).join('\n')
         : 'There are no active temporary role assignments.',
       ephemeral: true,
     });
@@ -50,13 +50,16 @@ export async function execute(interaction, client) {
     await interaction.reply({ content: 'Use a duration from 1 minute to 30 days, such as **10m**, **2h**, or **3d**.', ephemeral: true });
     return;
   }
-  const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+  const [member, moderator] = await Promise.all([
+    interaction.guild.members.fetch(user.id).catch(() => null),
+    interaction.guild.members.fetch(interaction.user.id),
+  ]);
   const botMember = interaction.guild.members.me ?? await interaction.guild.members.fetchMe();
   if (!member) {
     await interaction.reply({ content: 'That user is not a member of this server.', ephemeral: true });
     return;
   }
-  if (role.id === interaction.guild.id || role.managed || role.position >= interaction.member.roles.highest.position) {
+  if (role.id === interaction.guild.id || role.managed || role.position >= moderator.roles.highest.position) {
     await interaction.reply({ content: 'You cannot assign that role because it is managed or is at/above your highest role.', ephemeral: true });
     return;
   }
@@ -69,8 +72,10 @@ export async function execute(interaction, client) {
     return;
   }
   await interaction.deferReply({ ephemeral: true });
+  let assigned = false;
   try {
     await member.roles.add(role, interaction.options.getString('reason') || `Temporary role assigned by ${interaction.user.tag}`);
+    assigned = true;
     const record = {
       id: randomUUID().replaceAll('-', '').slice(0, 8),
       guildId: interaction.guildId,
@@ -84,8 +89,9 @@ export async function execute(interaction, client) {
     };
     await createTemporaryRole(record);
     await scheduleTemporaryRole(client, record);
-    await interaction.editReply(`Assigned <@&\${role.id}> to <@\${user.id}> until <t:\${Math.floor(new Date(record.expiresAt).getTime() / 1000)}:F>. Assignment ID: \`\${record.id}\`.`);
+    await interaction.editReply(`Assigned <@&${role.id}> to <@${user.id}> until <t:${Math.floor(new Date(record.expiresAt).getTime() / 1000)}:F>. Assignment ID: \`${record.id}\`.`);
   } catch (error) {
+    if (assigned) await member.roles.remove(role, 'Temporary role record creation failed').catch(() => {});
     console.error('Temporary role assignment failed:', error);
     await interaction.editReply('I could not complete the temporary role assignment. Check my permissions and role hierarchy.');
   }
