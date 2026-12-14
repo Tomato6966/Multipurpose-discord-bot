@@ -1,37 +1,40 @@
 import { Events, MessageFlags, PermissionFlagsBits } from 'discord.js';
-import { updateGuildSetting } from '../database/guildSettings.js';
+import { getGuildSettings, updateGuildSetting } from '../database/guildSettings.js';
 import { createEmbed } from '../utils/embeds.js';
 
-const setupKeys = new Set(['welcomeChannelId', 'modLogChannelId', 'logChannelId']);
+const setupKeys = new Set(['welcomeChannelId', 'modLogChannelId', 'logChannelId', 'verificationChannelId']);
 const setupLabels = {
   welcomeChannelId: 'Welcome channel',
   modLogChannelId: 'Moderation log channel',
   logChannelId: 'Server log channel',
+  verificationChannelId: 'Verification channel',
+  verifiedRoleId: 'Verified member role',
 };
 
 export const name = Events.InteractionCreate;
 
 export async function execute(interaction, client) {
-  if (interaction.isChannelSelectMenu() && interaction.customId.startsWith('aurora_setup:')) {
+  if ((interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) && interaction.customId.startsWith('aurora_setup:')) {
     if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
       await interaction.reply({ content: 'You need Manage Server permission to use this setup dashboard.', flags: MessageFlags.Ephemeral });
       return;
     }
 
     const key = interaction.customId.slice('aurora_setup:'.length);
-    if (!setupKeys.has(key)) {
+    const valid = setupKeys.has(key) ? interaction.isChannelSelectMenu() : key === 'verifiedRoleId' && interaction.isRoleSelectMenu();
+    if (!valid) {
       await interaction.reply({ content: 'This setup option is not valid.', flags: MessageFlags.Ephemeral });
       return;
     }
 
-    const channelId = interaction.values[0];
-    await updateGuildSetting(interaction.guildId, key, channelId);
+    const selectedId = interaction.values[0];
+    await updateGuildSetting(interaction.guildId, key, selectedId);
 
     const currentEmbed = interaction.message.embeds[0];
     const fields = (currentEmbed?.fields ?? []).map((field) => {
       const matchingKey = Object.keys(setupLabels).find((item) => setupLabels[item] === field.name);
       return matchingKey === key
-        ? { name: field.name, value: `<#${channelId}>`, inline: field.inline }
+        ? { name: field.name, value: key === 'verifiedRoleId' ? `<@&${selectedId}>` : `<#${selectedId}>`, inline: field.inline }
         : { name: field.name, value: field.value, inline: field.inline };
     });
 
@@ -43,9 +46,56 @@ export async function execute(interaction, client) {
     });
     await interaction.update({ embeds: [embed], components: interaction.message.components });
     await interaction.followUp({
-      content: `${setupLabels[key]} saved as <#${channelId}>.`,
+      content: `${setupLabels[key]} saved.`,
       flags: MessageFlags.Ephemeral,
     });
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId === 'aurora_verify') {
+    if (!interaction.inGuild()) {
+      await interaction.reply({ content: 'Verification is only available inside a server.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    const settings = await getGuildSettings(interaction.guildId);
+    if (!settings.verifiedRoleId) {
+      await interaction.reply({ content: 'Verification is not configured yet. Ask a server administrator.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+    if (member.roles.cache.has(settings.verifiedRoleId)) {
+      await interaction.reply({ content: 'You are already verified.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    const role = await interaction.guild.roles.fetch(settings.verifiedRoleId);
+    const botMember = interaction.guild.members.me ?? await interaction.guild.members.fetchMe();
+    if (!role || role.managed || role.position >= botMember.roles.highest.position || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      await interaction.reply({
+        content: 'The configured verification role cannot be assigned. Ask an administrator to check the bot role hierarchy and Manage Roles permission.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    await member.roles.add(role, 'AURORA member verification');
+    await interaction.reply({ content: 'Verification complete. Your member role has been assigned.', flags: MessageFlags.Ephemeral });
+
+    if (settings.modLogChannelId) {
+      const logChannel = await interaction.guild.channels.fetch(settings.modLogChannelId).catch(() => null);
+      if (logChannel?.isTextBased()) {
+        await logChannel.send({
+          embeds: [createEmbed({
+            title: 'AURORA | Member Verified',
+            description: `<@${member.id}> (` + '`' + `${member.user.tag}` + '`' + `) completed button verification.`,
+            color: 0x57F287,
+          })],
+          allowedMentions: { users: [] },
+        }).catch(console.error);
+      }
+    }
     return;
   }
 
