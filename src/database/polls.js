@@ -18,7 +18,7 @@ async function readStore() {
 async function writeStore(store) {
   await mkdir(root, { recursive: true });
   const temporaryPath = `${filePath}.tmp`;
-  await writeFile(temporaryPath, JSON.stringify(store, null, 2));
+  await writeFile(temporaryPath, JSON.stringify(store, null, 2), 'utf8');
   await rename(temporaryPath, filePath);
 }
 function mutate(callback) {
@@ -47,10 +47,11 @@ export async function listPolls(guildId, status = 'all', limit = 10) {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, limit);
 }
-export async function votePoll(id, userId, optionIndex) {
+export async function votePoll(id, guildId, userId, optionIndex) {
   return mutate((store) => {
     const poll = store[id];
-    if (!poll || poll.ended || !Number.isInteger(optionIndex) || !poll.options[optionIndex]) return { status: 'unavailable', poll: poll ?? null };
+    if (!poll || poll.guildId !== guildId) return { status: 'unavailable', poll: null };
+    if (poll.ended || !Number.isInteger(optionIndex) || !poll.options?.[optionIndex]) return { status: 'unavailable', poll };
     poll.votes ??= {};
     const previous = poll.votes[userId];
     if (previous === optionIndex) {

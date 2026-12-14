@@ -3,6 +3,12 @@ import { config } from './config.js';
 import { loadCommandFiles } from './core/loadCommands.js';
 
 const commands = await loadCommandFiles();
+const names = new Set();
+for (const command of commands) {
+  const name = command.data.name;
+  if (names.has(name)) throw new Error(`Duplicate slash command name: ${name}`);
+  names.add(name);
+}
 const body = commands.map((command) => command.data.toJSON());
 
 const rest = new REST({ version: '10' }).setToken(config.token);

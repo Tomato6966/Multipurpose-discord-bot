@@ -34,20 +34,21 @@ export async function createSuggestion(suggestion) {
     return suggestion;
   });
 }
-export async function voteSuggestion(id, userId, vote) {
+export async function voteSuggestion(id, guildId, userId, vote) {
   return mutate((store) => {
     const suggestion = store[id];
-    if (!suggestion || suggestion.status !== 'Pending') return { status: 'closed', suggestion: suggestion ?? null };
+    if (!suggestion || suggestion.guildId !== guildId) return { status: 'closed', suggestion: null };
+    if (suggestion.status !== 'Pending') return { status: 'closed', suggestion };
     suggestion.votes ??= {};
     if (suggestion.votes[userId] === vote) delete suggestion.votes[userId];
     else suggestion.votes[userId] = vote;
     return { status: 'updated', suggestion };
   });
 }
-export async function updateSuggestionStatus(id, status, reviewerId) {
+export async function updateSuggestionStatus(id, guildId, status, reviewerId) {
   return mutate((store) => {
     const suggestion = store[id];
-    if (!suggestion || suggestion.status !== 'Pending') return null;
+    if (!suggestion || suggestion.guildId !== guildId || suggestion.status !== 'Pending') return null;
     suggestion.status = status;
     suggestion.reviewerId = reviewerId;
     suggestion.reviewedAt = new Date().toISOString();
@@ -55,6 +56,7 @@ export async function updateSuggestionStatus(id, status, reviewerId) {
   });
 }
 export async function listSuggestions(guildId, status = 'all', limit = 10) {
+  await queue;
   const store = await readStore();
   return Object.values(store)
     .filter((item) => item.guildId === guildId && (status === 'all' || item.status.toLowerCase() === status))
@@ -62,6 +64,7 @@ export async function listSuggestions(guildId, status = 'all', limit = 10) {
     .slice(0, limit);
 }
 export async function getSuggestionStats(guildId) {
+  await queue;
   const items = Object.values(await readStore()).filter((item) => item.guildId === guildId);
   return {
     total: items.length,

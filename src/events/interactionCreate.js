@@ -63,7 +63,7 @@ export async function execute(interaction, client) {
     const [, action, suggestionId] = interaction.customId.split(':');
 
     if (action === 'up' || action === 'down') {
-      const result = await voteSuggestion(suggestionId, interaction.user.id, action);
+      const result = await voteSuggestion(suggestionId, interaction.guildId, interaction.user.id, action);
       if (!result.suggestion || result.suggestion.guildId !== interaction.guildId) {
         await interaction.reply({ content: 'This suggestion is no longer available.', flags: MessageFlags.Ephemeral });
         return;
@@ -81,7 +81,7 @@ export async function execute(interaction, client) {
         await interaction.reply({ content: 'You need Manage Messages permission to review suggestions.', flags: MessageFlags.Ephemeral });
         return;
       }
-      const suggestion = await updateSuggestionStatus(suggestionId, action === 'approve' ? 'Approved' : 'Rejected', interaction.user.id);
+      const suggestion = await updateSuggestionStatus(suggestionId, interaction.guildId, action === 'approve' ? 'Approved' : 'Rejected', interaction.user.id);
       if (!suggestion || suggestion.guildId !== interaction.guildId) {
         await interaction.reply({ content: 'Suggestion not found.', flags: MessageFlags.Ephemeral });
         return;
@@ -94,7 +94,7 @@ export async function execute(interaction, client) {
   if (interaction.isButton() && interaction.customId.startsWith('aurora_poll:')) {
     const [, pollId, rawIndex] = interaction.customId.split(':');
     const optionIndex = Number(rawIndex);
-    const result = await votePoll(pollId, interaction.user.id, optionIndex);
+    const result = await votePoll(pollId, interaction.guildId, interaction.user.id, optionIndex);
 
     if (!result.poll || result.poll.guildId !== interaction.guildId) {
       await interaction.reply({ content: 'This poll is no longer available.', flags: MessageFlags.Ephemeral });

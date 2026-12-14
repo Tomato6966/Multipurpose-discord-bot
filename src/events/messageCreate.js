@@ -12,6 +12,21 @@ const DEFAULT_THRESHOLD = 5;
 const ALERT_COOLDOWN_MS = 15000;
 const windows = new Map();
 const alerts = new Map();
+const TRACKING_TTL_MS = 60_000;
+let lastTrackingCleanup = 0;
+
+function cleanupTracking(now) {
+  if (now - lastTrackingCleanup < 30_000) return;
+  lastTrackingCleanup = now;
+  for (const [key, timestamps] of windows) {
+    const recent = timestamps.filter((time) => now - time < TRACKING_TTL_MS);
+    if (recent.length) windows.set(key, recent);
+    else windows.delete(key);
+  }
+  for (const [key, timestamp] of alerts) {
+    if (now - timestamp >= TRACKING_TTL_MS) alerts.delete(key);
+  }
+}
 
 async function logAction(message, title, description, settings) {
   if (!settings.modLogChannelId) return;
