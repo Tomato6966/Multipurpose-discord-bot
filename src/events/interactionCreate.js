@@ -5,6 +5,8 @@ import { votePoll } from '../database/polls.js';
 import { renderPollMessage } from '../utils/poll.js';
 import { voteSuggestion, updateSuggestionStatus } from '../database/suggestions.js';
 import { renderSuggestion } from '../utils/suggestion.js';
+import { toggleGiveawayEntry } from '../database/giveaways.js';
+import { renderGiveaway } from '../utils/giveaway.js';
 
 const setupKeys = new Set(['welcomeChannelId', 'modLogChannelId', 'logChannelId', 'verificationChannelId', 'suggestionChannelId']);
 const setupLabels = {
@@ -106,6 +108,32 @@ export async function execute(interaction, client) {
     await interaction.update({
       embeds: [renderPollMessage(result.poll)],
       components: result.poll.ended ? [] : interaction.message.components,
+    });
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('aurora_giveaway:')) {
+    if (!interaction.inGuild()) {
+      await interaction.reply({ content: 'Giveaways can only be entered inside a server.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const giveawayId = interaction.customId.slice('aurora_giveaway:'.length);
+    const result = await toggleGiveawayEntry(giveawayId, interaction.user.id);
+    if (!result.giveaway || result.giveaway.guildId !== interaction.guildId) {
+      await interaction.reply({ content: 'This giveaway is no longer available.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    if (result.status === 'ended') {
+      await interaction.reply({ content: 'This giveaway has ended.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    await interaction.update({
+      embeds: [renderGiveaway(result.giveaway)],
+      components: interaction.message.components,
+    });
+    await interaction.followUp({
+      content: result.status === 'joined' ? 'You have entered the giveaway.' : 'Your giveaway entry has been removed.',
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
