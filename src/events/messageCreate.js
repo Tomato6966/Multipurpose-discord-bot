@@ -2,7 +2,7 @@ import { Events, PermissionFlagsBits } from 'discord.js';
 import { getGuildSettings } from '../database/guildSettings.js';
 import { createEmbed } from '../utils/embeds.js';
 
-const INVITE_PATTERN = /(?:https?:\\/\\/)?(?:www\\.)?(?:discord\\.gg\\/[a-z0-9-]+|discord(?:app)?\\.com\\/invite\\/[a-z0-9-]+)/i;
+const INVITE_PATTERN = /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg\/[a-z0-9-]+|discord(?:app)?\.com\/invite\/[a-z0-9-]+)/i;
 
 export const name = Events.MessageCreate;
 
