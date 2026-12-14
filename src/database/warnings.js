@@ -36,7 +36,7 @@ export async function addWarning(guildId, userId, warning) {
   const key = `${guildId}:${userId}`;
   const list = data[key] ?? [];
   const entry = {
-    id: (list.at(-1)?.id ?? 0) + 1,
+    id: Math.max(0, ...list.map((item) => item.id)) + 1,
     reason: warning.reason,
     moderatorId: warning.moderatorId,
     createdAt: new Date().toISOString(),
