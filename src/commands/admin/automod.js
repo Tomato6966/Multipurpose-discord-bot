@@ -10,7 +10,16 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((subcommand) => subcommand.setName('enable').setDescription('Enable Discord invite filtering.'))
   .addSubcommand((subcommand) => subcommand.setName('disable').setDescription('Disable Discord invite filtering.'))
   .addSubcommand((subcommand) => subcommand.setName('spam-enable').setDescription('Enable basic anti-spam protection.'))
-  .addSubcommand((subcommand) => subcommand.setName('spam-disable').setDescription('Disable basic anti-spam protection.'));
+  .addSubcommand((subcommand) => subcommand.setName('spam-disable').setDescription('Disable basic anti-spam protection.'))
+  .addSubcommand((subcommand) => subcommand.setName('link-enable').setDescription('Block links except approved domains.'))
+  .addSubcommand((subcommand) => subcommand.setName('link-disable').setDescription('Disable general link filtering.'))
+  .addSubcommand((subcommand) => subcommand.setName('mention-enable').setDescription('Enable mass-mention protection.'))
+  .addSubcommand((subcommand) => subcommand.setName('mention-disable').setDescription('Disable mass-mention protection.'))
+  .addSubcommand((subcommand) => subcommand.setName('domain-add').setDescription('Allow a domain through the link filter.')
+    .addStringOption((option) => option.setName('domain').setDescription('Domain, e.g. example.com').setRequired(true).setMaxLength(253)))
+  .addSubcommand((subcommand) => subcommand.setName('domain-remove').setDescription('Remove an allowed domain.')
+    .addStringOption((option) => option.setName('domain').setDescription('Domain to remove.').setRequired(true).setMaxLength(253)))
+  .addSubcommand((subcommand) => subcommand.setName('domains').setDescription('List allowed link domains.'));
 
 export async function execute(interaction) {
   if (!interaction.inGuild()) {
@@ -31,6 +40,9 @@ export async function execute(interaction) {
         fields: [
           { name: 'Invite filter', value: settings.inviteFilterEnabled ? 'Enabled' : 'Disabled', inline: true },
           { name: 'Anti-spam', value: settings.antiSpamEnabled ? 'Enabled' : 'Disabled', inline: true },
+          { name: 'Link filter', value: settings.linkFilterEnabled ? 'Enabled' : 'Disabled', inline: true },
+          { name: 'Mention protection', value: settings.mentionSpamEnabled ? 'Enabled' : 'Disabled', inline: true },
+          { name: 'Allowed domains', value: String(settings.allowedLinkDomains.length) },
           { name: 'Spam threshold', value: '5 messages within 5 seconds' },
         ],
       })],
@@ -39,16 +51,42 @@ export async function execute(interaction) {
     return;
   }
 
-  const spam = action.startsWith('spam-');
-  const key = spam ? 'antiSpamEnabled' : 'inviteFilterEnabled';
-  const enabled = action.endsWith('enable');
+  if (action === 'domains') {
+    await interaction.reply({ content: settings.allowedLinkDomains.length ? settings.allowedLinkDomains.map((domain) => `• ${domain}`).join('\\n') : 'No allowed domains configured.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (action === 'domain-add' || action === 'domain-remove') {
+    const raw = interaction.options.getString('domain', true).trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/\\/$/, '');
+    const domain = raw.replace(/^www\\./, '');
+    if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)) {
+      await interaction.reply({ content: 'Enter a valid domain, such as **example.com**.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const domains = new Set(settings.allowedLinkDomains);
+    if (action === 'domain-add') domains.add(domain);
+    else domains.delete(domain);
+    await updateGuildSetting(interaction.guildId, 'allowedLinkDomains', [...domains].slice(0, 100));
+    await interaction.reply({ content: action === 'domain-add' ? `Allowed **${domain}**.` : `Removed **${domain}** from the allowlist.`, flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  const mapping = {
+    'spam-enable': ['antiSpamEnabled', true, 'Anti-spam'],
+    'spam-disable': ['antiSpamEnabled', false, 'Anti-spam'],
+    enable: ['inviteFilterEnabled', true, 'Discord invite filter'],
+    disable: ['inviteFilterEnabled', false, 'Discord invite filter'],
+    'link-enable': ['linkFilterEnabled', true, 'General link filter'],
+    'link-disable': ['linkFilterEnabled', false, 'General link filter'],
+    'mention-enable': ['mentionSpamEnabled', true, 'Mass-mention protection'],
+    'mention-disable': ['mentionSpamEnabled', false, 'Mass-mention protection'],
+  };
+  const [key, enabled, feature] = mapping[action];
   await updateGuildSetting(interaction.guildId, key, enabled);
-  const feature = spam ? 'Anti-spam' : 'Discord invite filter';
   await interaction.reply({
     embeds: [createEmbed({
       title: `AURORA | ${feature} ${enabled ? 'Enabled' : 'Disabled'}`,
       description: enabled
-        ? (spam ? 'Five messages within five seconds trigger removal of the latest message. Alerts are rate-limited.' : 'Discord invite links from regular members will be automatically removed.')
+        ? (action.startsWith('spam-') ? 'Five messages within five seconds trigger removal of the latest message. Alerts are rate-limited.' : action === 'enable' ? 'Discord invite links from regular members will be automatically removed.' : action === 'link-enable' ? 'Messages containing URLs are removed unless their domains are allowlisted.' : action === 'mention-enable' ? 'Messages mentioning five or more unique members, or using @everyone/@here, are removed.' : `${feature} is now enabled.`)
         : `${feature} is now disabled.`,
       color: enabled ? 0x57F287 : 0xFEE75C,
     })],

@@ -20,6 +20,9 @@ const defaults = Object.freeze({
   autoRoleId: null,
   inviteFilterEnabled: false,
   antiSpamEnabled: false,
+  linkFilterEnabled: false,
+  mentionSpamEnabled: false,
+  allowedLinkDomains: [],
   levelsEnabled: false,
   levelCooldownSeconds: 60,
   levelMinXp: 15,
@@ -51,7 +54,7 @@ async function persist() {
 export async function getGuildSettings(guildId) {
   const store = await loadStore();
   const current = store[guildId] ?? {};
-  return { ...defaults, ...current, levelRewards: { ...(current.levelRewards ?? {}) } };
+  return { ...defaults, ...current, levelRewards: { ...(current.levelRewards ?? {}) }, allowedLinkDomains: [...(current.allowedLinkDomains ?? [])] };
 }
 export async function updateGuildSetting(guildId, key, value) {
   if (!Object.hasOwn(defaults, key)) throw new TypeError(`Unsupported guild setting: ${key}`);
@@ -59,7 +62,7 @@ export async function updateGuildSetting(guildId, key, value) {
   const current = store[guildId] ?? {};
   store[guildId] = { ...defaults, ...current, [key]: value, updatedAt: new Date().toISOString() };
   await persist();
-  return { ...store[guildId], levelRewards: { ...(store[guildId].levelRewards ?? {}) } };
+  return { ...store[guildId], levelRewards: { ...(store[guildId].levelRewards ?? {}) }, allowedLinkDomains: [...(store[guildId].allowedLinkDomains ?? [])] };
 }
 export async function resetGuildSetting(guildId, key) {
   if (!Object.hasOwn(defaults, key)) throw new TypeError(`Unsupported guild setting: ${key}`);

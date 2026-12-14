@@ -40,6 +40,33 @@ export async function execute(message) {
     const botMember = message.guild.members.me;
     const canDelete = botMember?.permissionsIn(message.channel).has(PermissionFlagsBits.ManageMessages);
 
+    if (!trusted && canDelete && settings.linkFilterEnabled) {
+      const urls = message.content.match(URL_PATTERN) ?? [];
+      const approved = new Set(settings.allowedLinkDomains.map((domain) => domain.toLowerCase()));
+      const blocked = urls.some((value) => {
+        try {
+          const hostname = new URL(value.startsWith('www.') ? `https://${value}` : value).hostname.toLowerCase().replace(/^www\\./, '');
+          return ![...approved].some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+        } catch {
+          return true;
+        }
+      });
+      if (blocked) {
+        await message.delete();
+        await logAction(message, 'AutoMod | Link Removed', `Removed a non-allowlisted link from <@${message.author.id}> in <#${message.channelId}>.`, settings);
+        return;
+      }
+    }
+
+    if (!trusted && canDelete && settings.mentionSpamEnabled) {
+      const uniqueMentions = new Set(message.mentions.users.keys());
+      if (uniqueMentions.size >= MENTION_LIMIT || message.mentions.everyone) {
+        await message.delete();
+        await logAction(message, 'AutoMod | Mass Mention Removed', `Removed a mass-mention message from <@${message.author.id}> in <#${message.channelId}>. Unique user mentions: ${uniqueMentions.size}.`, settings);
+        return;
+      }
+    }
+
     if (settings.inviteFilterEnabled && !trusted && INVITE_PATTERN.test(message.content) && canDelete) {
       await message.delete();
       try {
