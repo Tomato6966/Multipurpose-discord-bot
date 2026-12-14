@@ -1,6 +1,6 @@
 import { Events, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { getGuildSettings, updateGuildSetting } from '../database/guildSettings.js';
-import { createEmbed } from '../utils/embeds.js';
+import { createEmbed, successEmbed, errorEmbed, THEME } from '../utils/embeds.js';
 import { votePoll } from '../database/polls.js';
 import { renderPollMessage } from '../utils/poll.js';
 import { voteSuggestion, updateSuggestionStatus } from '../database/suggestions.js';
@@ -23,14 +23,14 @@ export const name = Events.InteractionCreate;
 export async function execute(interaction, client) {
   if ((interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) && interaction.customId.startsWith('aurora_setup:')) {
     if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-      await interaction.reply({ content: 'You need Manage Server permission to use this setup dashboard.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ embeds: [errorEmbed('Manage Server permission is required to use this setup dashboard.')], flags: MessageFlags.Ephemeral });
       return;
     }
 
     const key = interaction.customId.slice('aurora_setup:'.length);
     const valid = setupKeys.has(key) ? interaction.isChannelSelectMenu() : key === 'verifiedRoleId' && interaction.isRoleSelectMenu();
     if (!valid) {
-      await interaction.reply({ content: 'This setup option is not valid.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ embeds: [errorEmbed('This setup option is not valid.')], flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -49,11 +49,11 @@ export async function execute(interaction, client) {
       title: currentEmbed?.title ?? 'AURORA PRIME | Server Setup',
       description: currentEmbed?.description,
       fields,
-      color: 0x5865F2,
+      color: THEME.brand,
     });
     await interaction.update({ embeds: [embed], components: interaction.message.components });
     await interaction.followUp({
-      content: `${setupLabels[key]} saved.`,
+      embeds: [successEmbed(`**${setupLabels[key]}** saved.`, 'Configuration saved')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -203,7 +203,7 @@ export async function execute(interaction, client) {
 
     const member = await interaction.guild.members.fetch(interaction.user.id);
     if (member.roles.cache.has(settings.verifiedRoleId)) {
-      await interaction.reply({ content: 'You are already verified.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ embeds: [successEmbed('Your member role is already assigned.', 'Already verified')], flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -218,16 +218,16 @@ export async function execute(interaction, client) {
     }
 
     await member.roles.add(role, 'AURORA member verification');
-    await interaction.reply({ content: 'Verification complete. Your member role has been assigned.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [successEmbed('Your member role has been assigned. You now have access to the server.', 'Verification complete')], flags: MessageFlags.Ephemeral });
 
     if (settings.modLogChannelId) {
       const logChannel = await interaction.guild.channels.fetch(settings.modLogChannelId).catch(() => null);
       if (logChannel?.isTextBased()) {
         await logChannel.send({
           embeds: [createEmbed({
-            title: 'AURORA | Member Verified',
+            title: 'Member Verified',
             description: '<@' + member.id + '> (' + member.user.tag + ') completed button verification.',
-            color: 0x57F287,
+            color: THEME.success,
           })],
           allowedMentions: { users: [] },
         }).catch(console.error);
