@@ -30,6 +30,13 @@ async function mutate(callback) {
 }
 export async function createTemporaryRole(record) {
   return mutate((records) => {
+    const duplicate = records.some((item) =>
+      item.guildId === record.guildId &&
+      item.userId === record.userId &&
+      item.roleId === record.roleId &&
+      item.status === 'active'
+    );
+    if (duplicate) return null;
     records.push(record);
     return record;
   });

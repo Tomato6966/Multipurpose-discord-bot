@@ -45,7 +45,7 @@ export async function scheduleAnnouncement(client, record) {
   }
   const timer = setTimeout(() => {
     timers.delete(record.id);
-    publish(client, record).catch((error) => console.error('Announcement scheduler failed:', error));
+    scheduleAnnouncement(client, record).catch((error) => console.error('Announcement scheduler failed:', error));
   }, Math.min(remaining, 2_147_000_000));
   timer.unref?.();
   timers.set(record.id, timer);

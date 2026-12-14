@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createTemporaryRole, listTemporaryRoles } from '../../database/temporaryRoles.js';
-import { scheduleTemporaryRole } from '../../utils/temporaryRoles.js';
+import { createTemporaryRole, getTemporaryRole, listTemporaryRoles, finishTemporaryRole } from '../../database/temporaryRoles.js';
+import { scheduleTemporaryRole, cancelScheduledTemporaryRole } from '../../utils/temporaryRoles.js';
 
 export const data = new SlashCommandBuilder()
   .setName('temprole')
@@ -12,7 +12,9 @@ export const data = new SlashCommandBuilder()
     .addRoleOption((option) => option.setName('role').setDescription('Role to assign.').setRequired(true))
     .addStringOption((option) => option.setName('duration').setDescription('Duration: 10m, 2h, 3d (max 30 days).').setRequired(true).setMaxLength(12))
     .addStringOption((option) => option.setName('reason').setDescription('Reason for the assignment.').setMaxLength(300)))
-  .addSubcommand((sub) => sub.setName('list').setDescription('List active temporary roles in this server.'));
+  .addSubcommand((sub) => sub.setName('list').setDescription('List active temporary roles in this server.'))
+  .addSubcommand((sub) => sub.setName('remove').setDescription('End an active temporary role assignment early.')
+    .addStringOption((option) => option.setName('id').setDescription('Assignment ID from /temprole list.').setRequired(true).setMaxLength(16)));
 
 function parseDuration(value) {
   const match = /^(\d+)(m|h|d)$/i.exec(value.trim());
@@ -32,6 +34,37 @@ export async function execute(interaction, client) {
     return;
   }
   const action = interaction.options.getSubcommand();
+  if (action === 'remove') {
+    const id = interaction.options.getString('id', true).trim();
+    const record = await getTemporaryRole(id);
+    if (!record || record.guildId !== interaction.guildId || record.status !== 'active') {
+      await interaction.reply({ content: 'No active temporary role assignment was found with that ID in this server.', ephemeral: true });
+      return;
+    }
+    const moderator = await interaction.guild.members.fetch(interaction.user.id);
+    const role = await interaction.guild.roles.fetch(record.roleId).catch(() => null);
+    const botMember = interaction.guild.members.me ?? await interaction.guild.members.fetchMe();
+    if (role && (role.position >= moderator.roles.highest.position || role.position >= botMember.roles.highest.position)) {
+      await interaction.reply({ content: 'Your highest role and my highest role must both be above the assigned role to remove it.', ephemeral: true });
+      return;
+    }
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const member = await interaction.guild.members.fetch(record.userId).catch(() => null);
+      if (member && role && member.roles.cache.has(role.id)) {
+        await member.roles.remove(role, `Temporary role assignment ended by ${interaction.user.tag}`);
+      }
+      cancelScheduledTemporaryRole(record.id);
+      await finishTemporaryRole(record.id, 'cancelled');
+      await interaction.editReply(member && role
+        ? `Temporary assignment \`\${record.id}\` ended. <@&\${record.roleId}> was removed from <@\${record.userId}> if it was still assigned.`
+        : `Temporary assignment \`\${record.id}\` ended. The member or role no longer exists, so no role change was needed.`);
+    } catch (error) {
+      console.error(`Could not remove temporary role assignment (${record.id}):`, error);
+      await interaction.editReply('I could not end that assignment. Check my permissions and role hierarchy; the expiry timer remains active.');
+    }
+    return;
+  }
   if (action === 'list') {
     const records = await listTemporaryRoles(interaction.guildId);
     await interaction.reply({
@@ -87,7 +120,13 @@ export async function execute(interaction, client) {
       expiresAt: new Date(Date.now() + duration).toISOString(),
       status: 'active',
     };
-    await createTemporaryRole(record);
+    const created = await createTemporaryRole(record);
+    if (!created) {
+      await member.roles.remove(role, 'Duplicate temporary role assignment prevented').catch(() => {});
+      assigned = false;
+      await interaction.editReply('An active temporary assignment already exists for this member and role. Use /temprole list, then /temprole remove if you need to replace it.');
+      return;
+    }
     await scheduleTemporaryRole(client, record);
     await interaction.editReply(`Assigned <@&${role.id}> to <@${user.id}> until <t:${Math.floor(new Date(record.expiresAt).getTime() / 1000)}:F>. Assignment ID: \`${record.id}\`.`);
   } catch (error) {

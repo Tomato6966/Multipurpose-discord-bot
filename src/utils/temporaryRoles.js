@@ -12,12 +12,20 @@ async function expireRole(client, record) {
     guild.members.fetch(record.userId).catch(() => null),
     guild.roles.fetch(record.roleId).catch(() => null),
   ]);
-  if (member && role && member.roles.cache.has(role.id)) {
-    await member.roles.remove(role, 'Temporary role duration expired').catch((error) => {
-      console.error(`Temporary role removal failed (${record.id}):`, error);
-    });
+  if (!member || !role) {
+    await finishTemporaryRole(record.id, 'skipped');
+    return;
   }
-  await finishTemporaryRole(record.id, member && role ? 'expired' : 'skipped');
+  if (member.roles.cache.has(role.id)) {
+    try {
+      await member.roles.remove(role, 'Temporary role duration expired');
+    } catch (error) {
+      console.error(`Temporary role removal failed (${record.id}):`, error);
+      await finishTemporaryRole(record.id, 'failed');
+      return;
+    }
+  }
+  await finishTemporaryRole(record.id, 'expired');
 }
 
 export async function scheduleTemporaryRole(client, record) {
@@ -31,7 +39,7 @@ export async function scheduleTemporaryRole(client, record) {
   }
   const timer = setTimeout(() => {
     timers.delete(record.id);
-    expireRole(client, record).catch((error) => console.error('Temporary role scheduler failed:', error));
+    scheduleTemporaryRole(client, record).catch((error) => console.error('Temporary role scheduler failed:', error));
   }, Math.min(remaining, 2_147_000_000));
   timer.unref?.();
   timers.set(record.id, timer);
