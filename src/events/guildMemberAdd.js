@@ -1,6 +1,7 @@
 import { Events, PermissionFlagsBits } from 'discord.js';
 import { getGuildSettings } from '../database/guildSettings.js';
-import { createEmbed } from '../utils/embeds.js';
+import { createEmbed, THEME } from '../utils/embeds.js';
+import { sendAuditLog } from '../utils/auditLog.js';
 
 export const name = Events.GuildMemberAdd;
 
@@ -31,31 +32,30 @@ export async function execute(member) {
       const channel = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
       if (channel?.isTextBased() && channel.isSendable()) {
         const embed = createEmbed({
-          title: 'Welcome to the server',
+          title: 'Welcome',
           description: (settings.welcomeMessage || 'Welcome {user} to **{server}**. You are member **#{memberCount}**.')
             .replaceAll('{user}', `<@${member.id}>`)
             .replaceAll('{server}', member.guild.name)
             .replaceAll('{memberCount}', String(member.guild.memberCount)),
           fields: [
             { name: 'Account created', value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true },
+            { name: 'Member number', value: `#${member.guild.memberCount}`, inline: true },
           ],
+          color: THEME.success,
         }).setThumbnail(member.user.displayAvatarURL({ size: 256 }));
         await channel.send({ embeds: [embed], allowedMentions: { users: [member.id] } });
       }
     }
 
-    if (settings.logChannelId) {
-      const channel = await member.guild.channels.fetch(settings.logChannelId).catch(() => null);
-      if (channel?.isTextBased() && channel.isSendable()) {
-        await channel.send({
-          embeds: [createEmbed({
-            title: 'Member Joined',
-            description: `**${member.user.tag}** (${member.id}) joined the server.`,
-            color: 0x57F287,
-          })],
-        });
-      }
-    }
+    await sendAuditLog(member.guild, settings, {
+      title: 'Member Joined',
+      description: `**${member.user.tag}** joined the server.`,
+      fields: [
+        { name: 'User ID', value: `\`${member.id}\``, inline: true },
+        { name: 'Account created', value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`, inline: true },
+      ],
+      color: THEME.success,
+    });
   } catch (error) {
     console.error(`Join event failed for guild ${member.guild.id}:`, error);
   }

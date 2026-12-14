@@ -4,7 +4,7 @@ export async function sendAuditLog(guild, settings, {
   title,
   description,
   fields = [],
-  color = THEME.info,
+  color = THEME.brand,
 } = {}) {
   if (!guild || !settings?.logChannelId) return false;
   const channel = await guild.channels.fetch(settings.logChannelId).catch(() => null);
