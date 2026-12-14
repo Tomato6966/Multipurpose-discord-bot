@@ -1,6 +1,7 @@
 import { MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { getGuildSettings } from '../database/guildSettings.js';
 import { createEmbed } from './embeds.js';
+import { createModerationCase } from '../database/moderationCases.js';
 
 export async function requireModerationContext(interaction, permission) {
   if (!interaction.inGuild()) {
@@ -49,7 +50,17 @@ export async function sendModerationLog(interaction, { action, target, reason, d
     const channel = await interaction.guild.channels.fetch(settings.modLogChannelId).catch(() => null);
     if (!channel?.isTextBased() || !channel.isSendable()) return;
 
+    const record = await createModerationCase(interaction.guildId, {
+      action,
+      targetId: target.id,
+      targetTag: target.tag ?? target.username,
+      moderatorId: interaction.user.id,
+      reason,
+      duration,
+    });
+
     const fields = [
+      { name: 'Case ID', value: `#${record.id}`, inline: true },
       { name: 'Target', value: `<@${target.id}> (${target.tag ?? target.username})`, inline: true },
       { name: 'Moderator', value: `<@${interaction.user.id}>`, inline: true },
       { name: 'Reason', value: reason || 'No reason provided' },
