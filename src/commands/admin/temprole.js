@@ -122,7 +122,6 @@ export async function execute(interaction, client) {
     };
     const created = await createTemporaryRole(record);
     if (!created) {
-      await member.roles.remove(role, 'Duplicate temporary role assignment prevented').catch(() => {});
       assigned = false;
       await interaction.editReply('An active temporary assignment already exists for this member and role. Use /temprole list, then /temprole remove if you need to replace it.');
       return;
