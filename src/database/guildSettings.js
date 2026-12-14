@@ -13,6 +13,7 @@ const defaults = Object.freeze({
   welcomeChannelId: null,
   modLogChannelId: null,
   logChannelId: null,
+  inviteFilterEnabled: false,
 });
 
 async function loadStore() {
@@ -75,7 +76,7 @@ export async function resetGuildSetting(guildId, key) {
   store[guildId] = {
     ...defaults,
     ...(store[guildId] ?? {}),
-    [key]: null,
+    [key]: defaults[key],
     updatedAt: new Date().toISOString(),
   };
 
