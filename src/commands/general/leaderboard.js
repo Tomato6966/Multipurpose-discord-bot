@@ -14,7 +14,7 @@ export async function execute(interaction) {
   const entries = await getLevelLeaderboard(interaction.guildId, 10);
   const medals = ['🥇', '🥈', '🥉'];
   const description = entries.length
-    ? entries.map((entry, index) => `${medals[index] ?? `**${String(index + 1).padStart(2, '0')}.**`} <@ ${entry.userId}> — **Level ${entry.level}** · ${entry.xp.toLocaleString()} XP`.replace('<@ ', '<@')).join('\n')
+    ? entries.map((entry, index) => `${medals[index] ?? `**${String(index + 1).padStart(2, '0')}.**`} <@${entry.userId}> — **Level ${entry.level}** · ${entry.xp.toLocaleString()} XP`).join('\n')
     : 'No XP has been earned yet. Start chatting to claim the first spot.';
   const embed = createEmbed({
     title: 'Server leaderboard',

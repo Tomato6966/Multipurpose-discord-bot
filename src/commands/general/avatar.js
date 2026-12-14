@@ -1,5 +1,5 @@
-import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
-import { config } from '../../config.js';
+import { SlashCommandBuilder } from 'discord.js';
+import { createEmbed } from '../../utils/embeds.js';
 
 export const data = new SlashCommandBuilder()
   .setName('avatar')
@@ -8,14 +8,12 @@ export const data = new SlashCommandBuilder()
 
 export async function execute(interaction) {
   const user = interaction.options.getUser('user') ?? interaction.user;
-  const avatar = user.displayAvatarURL({ size: 4096 });
-
-  const embed = new EmbedBuilder()
-    .setColor(config.embedColor)
-    .setTitle(`AURORA | ${user.username}'s Avatar`)
-    .setImage(avatar)
-    .setDescription(`[Open full-size avatar](<${avatar}>)`)
-    .setTimestamp();
-
+  const avatarUrl = user.displayAvatarURL({ size: 4096 });
+  const embed = createEmbed({
+    title: `${user.username} • Avatar`,
+    description: `[Open full-size image](<${avatarUrl}>)`,
+    image: avatarUrl,
+    footer: 'AURORA PRIME • Avatar viewer',
+  });
   await interaction.reply({ embeds: [embed] });
 }
