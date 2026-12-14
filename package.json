@@ -12,7 +12,7 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "deploy": "node src/deploy-commands.js",
-    "check": "node --check src/index.js && node --check src/deploy-commands.js"
+    "check": "find src -name '*.js' -exec node --check {} \\;"
   },
   "dependencies": {
     "discord.js": "^14.28.1",

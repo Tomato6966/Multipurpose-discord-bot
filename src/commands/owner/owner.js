@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { SlashCommandBuilder } from 'discord.js';
 import { config } from '../../config.js';
 import { createEmbed } from '../../utils/embeds.js';
 import { isOwner } from '../../utils/permissions.js';
@@ -6,7 +6,6 @@ import { isOwner } from '../../utils/permissions.js';
 export const data = new SlashCommandBuilder()
   .setName('owner')
   .setDescription('View owner-only AURORA diagnostics.')
-  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommand((subcommand) =>
     subcommand.setName('stats').setDescription('View bot runtime and cache statistics.'),
   );
