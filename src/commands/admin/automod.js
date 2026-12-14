@@ -1,4 +1,4 @@
-import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { getGuildSettings, updateGuildSetting } from '../../database/guildSettings.js';
 import { createEmbed } from '../../utils/embeds.js';
 
@@ -20,6 +20,21 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((subcommand) => subcommand.setName('domain-remove').setDescription('Remove an allowed domain.')
     .addStringOption((option) => option.setName('domain').setDescription('Domain to remove.').setRequired(true).setMaxLength(253)))
   .addSubcommand((subcommand) => subcommand.setName('domains').setDescription('List allowed link domains.'));
+  .addSubcommand((subcommand) => subcommand.setName('spam-config').setDescription('Configure anti-spam sensitivity.')
+    .addIntegerOption((option) => option.setName('messages').setDescription('Message count threshold (3–20).').setRequired(true).setMinValue(3).setMaxValue(20))
+    .addIntegerOption((option) => option.setName('seconds').setDescription('Time window (2–30 seconds).').setRequired(true).setMinValue(2).setMaxValue(30)))
+  .addSubcommand((subcommand) => subcommand.setName('mention-config').setDescription('Configure mass-mention threshold.')
+    .addIntegerOption((option) => option.setName('limit').setDescription('Unique user mentions (2–20).').setRequired(true).setMinValue(2).setMaxValue(20)))
+  .addSubcommand((subcommand) => subcommand.setName('exclude-channel-add').setDescription('Exclude a channel from all AutoMod filters.')
+    .addChannelOption((option) => option.setName('channel').setDescription('Channel to exclude.').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)))
+  .addSubcommand((subcommand) => subcommand.setName('exclude-channel-remove').setDescription('Remove a channel AutoMod exclusion.')
+    .addChannelOption((option) => option.setName('channel').setDescription('Channel to include again.').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)))
+  .addSubcommand((subcommand) => subcommand.setName('exclude-role-add').setDescription('Exclude a role from all AutoMod filters.')
+    .addRoleOption((option) => option.setName('role').setDescription('Role to exclude.').setRequired(true)))
+  .addSubcommand((subcommand) => subcommand.setName('exclude-role-remove').setDescription('Remove a role AutoMod exclusion.')
+    .addRoleOption((option) => option.setName('role').setDescription('Role to include again.').setRequired(true)))
+  .addSubcommand((subcommand) => subcommand.setName('exclusions').setDescription('List AutoMod channel and role exclusions.'))
+  .addSubcommand((subcommand) => subcommand.setName('clear-exclusions').setDescription('Clear all AutoMod exclusions.'));
 
 export async function execute(interaction) {
   if (!interaction.inGuild()) {
@@ -43,7 +58,10 @@ export async function execute(interaction) {
           { name: 'Link filter', value: settings.linkFilterEnabled ? 'Enabled' : 'Disabled', inline: true },
           { name: 'Mention protection', value: settings.mentionSpamEnabled ? 'Enabled' : 'Disabled', inline: true },
           { name: 'Allowed domains', value: String(settings.allowedLinkDomains.length) },
-          { name: 'Spam threshold', value: '5 messages within 5 seconds' },
+          { name: 'Spam threshold', value: `${settings.antiSpamThreshold} messages / ${settings.antiSpamWindowSeconds}s` },
+          { name: 'Mention threshold', value: `${settings.mentionSpamLimit} unique users` },
+          { name: 'Excluded channels', value: String(settings.autoModExcludedChannelIds.length), inline: true },
+          { name: 'Excluded roles', value: String(settings.autoModExcludedRoleIds.length), inline: true },
         ],
       })],
       flags: MessageFlags.Ephemeral,
@@ -51,6 +69,43 @@ export async function execute(interaction) {
     return;
   }
 
+  if (action === 'spam-config') {
+    const messages = interaction.options.getInteger('messages', true);
+    const seconds = interaction.options.getInteger('seconds', true);
+    await updateGuildSetting(interaction.guildId, 'antiSpamThreshold', messages);
+    await updateGuildSetting(interaction.guildId, 'antiSpamWindowSeconds', seconds);
+    await interaction.reply({ content: `Anti-spam threshold set to **${messages} messages within ${seconds} seconds**.`, flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (action === 'mention-config') {
+    const limit = interaction.options.getInteger('limit', true);
+    await updateGuildSetting(interaction.guildId, 'mentionSpamLimit', limit);
+    await interaction.reply({ content: `Mass-mention protection now triggers at **${limit} unique users** (or @everyone/@here).`, flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (action.startsWith('exclude-channel-') || action.startsWith('exclude-role-')) {
+    const isChannel = action.includes('channel');
+    const key = isChannel ? 'autoModExcludedChannelIds' : 'autoModExcludedRoleIds';
+    const selected = isChannel ? interaction.options.getChannel('channel', true) : interaction.options.getRole('role', true);
+    const values = new Set(settings[key]);
+    const adding = action.endsWith('-add');
+    if (adding) values.add(selected.id); else values.delete(selected.id);
+    await updateGuildSetting(interaction.guildId, key, [...values].slice(0, 100));
+    await interaction.reply({ content: `${adding ? 'Added' : 'Removed'} ${isChannel ? `<#${selected.id}>` : `<@&${selected.id}>`} ${adding ? 'to' : 'from'} AutoMod exclusions.`, flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (action === 'exclusions') {
+    const channels = settings.autoModExcludedChannelIds.map((id) => `<#${id}>`).join(', ') || 'None';
+    const roles = settings.autoModExcludedRoleIds.map((id) => `<@&${id}>`).join(', ') || 'None';
+    await interaction.reply({ content: `**Excluded channels:** ${channels}\n**Excluded roles:** ${roles}`, flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (action === 'clear-exclusions') {
+    await updateGuildSetting(interaction.guildId, 'autoModExcludedChannelIds', []);
+    await updateGuildSetting(interaction.guildId, 'autoModExcludedRoleIds', []);
+    await interaction.reply({ content: 'All AutoMod channel and role exclusions have been cleared.', flags: MessageFlags.Ephemeral });
+    return;
+  }
   if (action === 'domains') {
     await interaction.reply({ content: settings.allowedLinkDomains.length ? settings.allowedLinkDomains.map((domain) => `• ${domain}`).join('\n') : 'No allowed domains configured.', flags: MessageFlags.Ephemeral });
     return;

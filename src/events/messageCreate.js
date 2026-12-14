@@ -7,8 +7,8 @@ import { getAfk, removeAfk } from '../database/afk.js';
 const INVITE_PATTERN = /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg\/[a-z0-9-]+|discord(?:app)?\.com\/invite\/[a-z0-9-]+)/i;
 const URL_PATTERN = /https?:\/\/[^\s<>()]+|www\.[^\s<>()]+/gi;
 const MENTION_LIMIT = 5;
-const WINDOW_MS = 5000;
-const THRESHOLD = 5;
+const DEFAULT_WINDOW_MS = 5000;
+const DEFAULT_THRESHOLD = 5;
 const ALERT_COOLDOWN_MS = 15000;
 const windows = new Map();
 const alerts = new Map();
@@ -38,7 +38,9 @@ export async function execute(message) {
     }
 
     const settings = await getGuildSettings(message.guild.id);
-    const trusted = message.member.permissions.has(PermissionFlagsBits.ManageGuild);
+    const excluded = settings.autoModExcludedChannelIds.includes(message.channelId)
+      || message.member.roles.cache.some((role) => settings.autoModExcludedRoleIds.includes(role.id));
+    const trusted = message.member.permissions.has(PermissionFlagsBits.ManageGuild) || excluded;
     const botMember = message.guild.members.me;
     const canDelete = botMember?.permissionsIn(message.channel).has(PermissionFlagsBits.ManageMessages);
 
@@ -62,7 +64,8 @@ export async function execute(message) {
 
     if (!trusted && canDelete && settings.mentionSpamEnabled) {
       const uniqueMentions = new Set(message.mentions.users.keys());
-      if (uniqueMentions.size >= MENTION_LIMIT || message.mentions.everyone) {
+      const mentionLimit = Math.min(20, Math.max(2, Number(settings.mentionSpamLimit) || MENTION_LIMIT));
+      if (uniqueMentions.size >= mentionLimit || message.mentions.everyone) {
         await message.delete();
         await logAction(message, 'AutoMod | Mass Mention Removed', `Removed a mass-mention message from <@${message.author.id}> in <#${message.channelId}>. Unique user mentions: ${uniqueMentions.size}.`, settings);
         return;
@@ -81,17 +84,19 @@ export async function execute(message) {
     if (settings.antiSpamEnabled && !trusted && canDelete) {
       const key = `${message.guild.id}:${message.author.id}`;
       const now = Date.now();
-      const recent = (windows.get(key) ?? []).filter((time) => now - time < WINDOW_MS);
+      const windowMs = Math.min(30, Math.max(2, Number(settings.antiSpamWindowSeconds) || DEFAULT_WINDOW_MS / 1000)) * 1000;
+      const threshold = Math.min(20, Math.max(3, Number(settings.antiSpamThreshold) || DEFAULT_THRESHOLD));
+      const recent = (windows.get(key) ?? []).filter((time) => now - time < windowMs);
       recent.push(now);
       windows.set(key, recent);
-      if (recent.length >= THRESHOLD) {
+      if (recent.length >= threshold) {
         await message.delete();
         if (now - (alerts.get(key) ?? 0) >= ALERT_COOLDOWN_MS) {
           alerts.set(key, now);
           try {
             await message.author.send({ embeds: [createEmbed({ title: 'AURORA | Slow Down', description: `Your message rate in **${message.guild.name}** triggered the anti-spam filter. Please slow down.`, color: 0xFEE75C })] });
           } catch {}
-          await logAction(message, 'AutoMod | Spam Detected', `Removed a rapid message from <@${message.author.id}> in <#${message.channelId}>. Threshold: ${THRESHOLD} messages / ${WINDOW_MS / 1000}s.`, settings);
+          await logAction(message, 'AutoMod | Spam Detected', `Removed a rapid message from <@${message.author.id}> in <#${message.channelId}>. Threshold: ${threshold} messages / ${windowMs / 1000}s.`, settings);
         }
         return;
       }
