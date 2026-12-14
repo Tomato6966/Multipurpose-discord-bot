@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDirectory = path.resolve(root, '../../data');
 const dataFile = path.join(dataDirectory, 'guild-settings.json');
-
 let cache;
 let writeQueue = Promise.resolve();
 
@@ -14,34 +13,29 @@ const defaults = Object.freeze({
   modLogChannelId: null,
   logChannelId: null,
   inviteFilterEnabled: false,
+  antiSpamEnabled: false,
 });
 
 async function loadStore() {
   if (cache) return cache;
-
   await mkdir(dataDirectory, { recursive: true });
-
   try {
-    const raw = await readFile(dataFile, 'utf8');
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(await readFile(dataFile, 'utf8'));
     cache = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     cache = {};
   }
-
   return cache;
 }
 
 async function persist() {
   const snapshot = JSON.stringify(cache, null, 2);
-  const temporaryFile = `${dataFile}.tmp`;
-
   writeQueue = writeQueue.then(async () => {
-    await writeFile(temporaryFile, snapshot, 'utf8');
-    await rename(temporaryFile, dataFile);
+    const temporary = `${dataFile}.tmp`;
+    await writeFile(temporary, snapshot, 'utf8');
+    await rename(temporary, dataFile);
   });
-
   return writeQueue;
 }
 
@@ -51,35 +45,17 @@ export async function getGuildSettings(guildId) {
 }
 
 export async function updateGuildSetting(guildId, key, value) {
-  if (!Object.hasOwn(defaults, key)) {
-    throw new TypeError(`Unsupported guild setting: ${key}`);
-  }
-
+  if (!Object.hasOwn(defaults, key)) throw new TypeError(`Unsupported guild setting: ${key}`);
   const store = await loadStore();
-  store[guildId] = {
-    ...defaults,
-    ...(store[guildId] ?? {}),
-    [key]: value,
-    updatedAt: new Date().toISOString(),
-  };
-
+  store[guildId] = { ...defaults, ...(store[guildId] ?? {}), [key]: value, updatedAt: new Date().toISOString() };
   await persist();
   return { ...store[guildId] };
 }
 
 export async function resetGuildSetting(guildId, key) {
-  if (!Object.hasOwn(defaults, key)) {
-    throw new TypeError(`Unsupported guild setting: ${key}`);
-  }
-
+  if (!Object.hasOwn(defaults, key)) throw new TypeError(`Unsupported guild setting: ${key}`);
   const store = await loadStore();
-  store[guildId] = {
-    ...defaults,
-    ...(store[guildId] ?? {}),
-    [key]: defaults[key],
-    updatedAt: new Date().toISOString(),
-  };
-
+  store[guildId] = { ...defaults, ...(store[guildId] ?? {}), [key]: defaults[key], updatedAt: new Date().toISOString() };
   await persist();
   return { ...store[guildId] };
 }
