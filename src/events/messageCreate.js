@@ -49,7 +49,7 @@ export async function execute(message) {
       const approved = new Set(settings.allowedLinkDomains.map((domain) => domain.toLowerCase()));
       const blocked = urls.some((value) => {
         try {
-          const hostname = new URL(value.startsWith('www.') ? `https://${value}` : value).hostname.toLowerCase().replace(/^www\\./, '');
+          const hostname = new URL(value.startsWith('www.') ? `https://${value}` : value).hostname.toLowerCase().replace(/^www\./, '');
           return ![...approved].some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
         } catch {
           return true;
