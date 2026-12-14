@@ -1,16 +1,20 @@
 import { ActionRowBuilder, AttachmentBuilder, ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { createEmbed, errorEmbed, successEmbed } from '../../utils/embeds.js';
-import { findTicketByChannel, updateTicketParticipant, closeTicket, claimTicket } from '../../database/tickets.js';
+import { findTicketByChannel, updateTicketParticipant, closeTicket, claimTicket, reopenTicket, unclaimTicket, deleteTicketRecord } from '../../database/tickets.js';
 
 export const data = new SlashCommandBuilder()
   .setName('ticket').setDescription('Configure and manage private support tickets.')
   .addSubcommand((s) => s.setName('panel').setDescription('Post a ticket creation panel.')
     .addChannelOption((o) => o.setName('channel').setDescription('Panel channel').addChannelTypes(ChannelType.GuildText).setRequired(true))
     .addChannelOption((o) => o.setName('category').setDescription('Optional category for new tickets').addChannelTypes(ChannelType.GuildCategory)))
-  .addSubcommand((s) => s.setName('close').setDescription('Close this ticket.'))
+  .addSubcommand((s) => s.setName('close').setDescription('Close this ticket.')
+    .addStringOption((o) => o.setName('reason').setDescription('Reason for closing').setMaxLength(500)))
+  .addSubcommand((s) => s.setName('reopen').setDescription('Reopen a closed ticket.'))
+  .addSubcommand((s) => s.setName('delete').setDescription('Permanently delete this ticket channel and record.'))
   .addSubcommand((s) => s.setName('add').setDescription('Add a member to this ticket.').addUserOption((o) => o.setName('user').setDescription('Member to add').setRequired(true)))
   .addSubcommand((s) => s.setName('remove').setDescription('Remove a member from this ticket.').addUserOption((o) => o.setName('user').setDescription('Member to remove').setRequired(true)))
   .addSubcommand((s) => s.setName('claim').setDescription('Assign this ticket to yourself.'))
+  .addSubcommand((s) => s.setName('unclaim').setDescription('Release your ticket assignment.'))
   .addSubcommand((s) => s.setName('rename').setDescription('Rename this ticket channel.').addStringOption((o) => o.setName('name').setDescription('New channel name').setMinLength(2).setMaxLength(90).setRequired(true)))
   .addSubcommand((s) => s.setName('transcript').setDescription('Export the ticket conversation as a text file.'));
 
@@ -41,18 +45,44 @@ export async function execute(interaction) {
     if (ticket.userId !== interaction.user.id && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
       await interaction.reply({ embeds: [errorEmbed('Only the ticket creator or staff with Manage Channels can close this ticket.')], flags: MessageFlags.Ephemeral }); return;
     }
-    await closeTicket(interaction.channelId, interaction.user.id);
+    const reason = interaction.options.getString('reason')?.trim() || null;
+    await closeTicket(interaction.channelId, interaction.user.id, reason);
     await interaction.channel.permissionOverwrites.edit(ticket.userId, { ViewChannel: false, SendMessages: false }).catch(console.error);
     for (const id of ticket.participants ?? []) await interaction.channel.permissionOverwrites.edit(id, { ViewChannel: false, SendMessages: false }).catch(console.error);
-    await interaction.channel.send({ embeds: [createEmbed({ title: 'Ticket Closed', description: `Closed by <@${interaction.user.id}>. Staff can still access this channel.`, color: 0xED4245 })] });
+    await interaction.channel.send({ embeds: [createEmbed({ title: 'Ticket Closed', description: `Closed by <@${interaction.user.id}>.${reason ? `\nReason: ${reason}` : ''}`, color: 0xED4245 })] });
     await interaction.reply({ content: 'Ticket closed.', flags: MessageFlags.Ephemeral }); return;
   }
 
   if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
     await interaction.reply({ embeds: [errorEmbed('You need Manage Channels permission for this action.')], flags: MessageFlags.Ephemeral }); return;
   }
+
+  if (sub === 'reopen') {
+    if (ticket.status !== 'closed') {
+      await interaction.reply({ embeds: [errorEmbed('This ticket is not closed.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    const reopened = await reopenTicket(interaction.channelId, interaction.user.id);
+    if (!reopened) {
+      await interaction.reply({ embeds: [errorEmbed('Could not reopen this ticket.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    await interaction.channel.permissionOverwrites.edit(ticket.userId, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true });
+    for (const id of ticket.participants ?? []) await interaction.channel.permissionOverwrites.edit(id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true });
+    await interaction.channel.send({ embeds: [createEmbed({ title: 'Ticket Reopened', description: `Reopened by <@${interaction.user.id}>.`, color: 0x57F287 })] });
+    await interaction.reply({ embeds: [successEmbed('Ticket reopened.')] }); return;
+  }
+
+  if (sub === 'delete') {
+    if (ticket.status !== 'closed') {
+      await interaction.reply({ embeds: [errorEmbed('Close the ticket before deleting it.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    await interaction.reply({ content: 'Deleting this ticket channel and its stored record.', flags: MessageFlags.Ephemeral });
+    await deleteTicketRecord(interaction.channelId);
+    await interaction.channel.delete(`Ticket permanently deleted by ${interaction.user.tag}`);
+    return;
+  }
+
   if (ticket.status !== 'open' && sub !== 'transcript') {
-    await interaction.reply({ embeds: [errorEmbed('This ticket is closed. Only transcript export is available.')], flags: MessageFlags.Ephemeral }); return;
+    await interaction.reply({ embeds: [errorEmbed('This ticket is closed. Only transcript export, reopen, or delete is available.')], flags: MessageFlags.Ephemeral }); return;
   }
 
   if (sub === 'claim') {
@@ -64,8 +94,22 @@ export async function execute(interaction) {
       await interaction.reply({ embeds: [errorEmbed(`This ticket is already claimed by <@${result.ticket.assignedTo}>.`)], flags: MessageFlags.Ephemeral }); return;
     }
     await interaction.reply({ embeds: [successEmbed(`You are now assigned to ${interaction.channel}.`)] });
-    await interaction.channel.send({ content: `<@${interaction.user.id}> claimed this ticket.` });
-    return;
+    await interaction.channel.send({ content: `<@${interaction.user.id}> claimed this ticket.` }); return;
+  }
+
+  if (sub === 'unclaim') {
+    const result = await unclaimTicket(interaction.channelId, interaction.user.id);
+    if (!result) {
+      await interaction.reply({ embeds: [errorEmbed('This ticket is no longer open.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    if (result.conflict) {
+      await interaction.reply({ embeds: [errorEmbed(`Only the assigned staff member (<@${result.ticket.assignedTo}>) can unclaim this ticket.`)], flags: MessageFlags.Ephemeral }); return;
+    }
+    if (!result.unclaimed) {
+      await interaction.reply({ embeds: [errorEmbed('This ticket is not currently claimed.')], flags: MessageFlags.Ephemeral }); return;
+    }
+    await interaction.reply({ embeds: [successEmbed('Ticket assignment released.')] });
+    await interaction.channel.send({ content: `<@${interaction.user.id}> released this ticket assignment.` }); return;
   }
 
   if (sub === 'rename') {
@@ -75,8 +119,7 @@ export async function execute(interaction) {
       await interaction.reply({ embeds: [errorEmbed('Use at least one letter or number in the channel name.')], flags: MessageFlags.Ephemeral }); return;
     }
     await interaction.channel.setName(name, `Ticket renamed by ${interaction.user.tag}`);
-    await interaction.reply({ embeds: [successEmbed(`Ticket renamed to **${name}**.`)] });
-    return;
+    await interaction.reply({ embeds: [successEmbed(`Ticket renamed to **${name}**.`)] }); return;
   }
 
   if (sub === 'transcript') {
@@ -97,10 +140,9 @@ export async function execute(interaction) {
       const attachments = [...message.attachments.values()].map((file) => file.url).join(' ');
       return `[${stamp}] ${message.author.tag}: ${body}${attachments ? `\nAttachments: ${attachments}` : ''}`;
     });
-    const transcript = `AURORA PRIME TICKET TRANSCRIPT\nChannel: #${interaction.channel.name} (${interaction.channelId})\nOwner: ${ticket.userId}\nCreated: ${ticket.createdAt}\nStatus: ${ticket.status}\n\n${lines.join('\n\n')}`;
+    const transcript = `AURORA PRIME TICKET TRANSCRIPT\nChannel: #${interaction.channel.name} (${interaction.channelId})\nOwner: ${ticket.userId}\nCreated: ${ticket.createdAt}\nStatus: ${ticket.status}\nClose reason: ${ticket.closeReason || 'Not provided'}\nAssigned staff: ${ticket.assignedTo || 'Unassigned'}\n\n${lines.join('\n\n')}`;
     const attachment = new AttachmentBuilder(Buffer.from(transcript, 'utf8'), { name: `ticket-${interaction.channelId}-transcript.txt` });
-    await interaction.editReply({ content: `Transcript exported (${messages.length} messages).`, files: [attachment] });
-    return;
+    await interaction.editReply({ content: `Transcript exported (${messages.length} messages).`, files: [attachment] }); return;
   }
 
   const user = interaction.options.getUser('user', true);

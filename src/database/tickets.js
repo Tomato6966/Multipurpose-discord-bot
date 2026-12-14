@@ -20,7 +20,6 @@ async function load() {
   }
   return cache;
 }
-
 async function save() {
   const snapshot = JSON.stringify(cache, null, 2);
   queue = queue.then(async () => {
@@ -30,7 +29,6 @@ async function save() {
   });
   return queue;
 }
-
 export async function findOpenTicket(guildId, userId) {
   const records = await load();
   return records.find((ticket) => ticket.guildId === guildId && ticket.userId === userId && ticket.status === 'open') ?? null;
@@ -43,28 +41,32 @@ export async function createTicket(record) {
   const records = await load();
   const existing = records.find((ticket) => ticket.guildId === record.guildId && ticket.userId === record.userId && ticket.status === 'open');
   if (existing) return { created: false, ticket: existing };
-  const ticket = { ...record, status: 'open', assignedTo: null, createdAt: new Date().toISOString(), closedAt: null };
+  const ticket = { ...record, status: 'open', assignedTo: null, createdAt: new Date().toISOString(), closedAt: null, closeReason: null };
   records.push(ticket);
   await save();
   return { created: true, ticket };
 }
-export async function closeTicket(channelId, closedBy) {
+export async function closeTicket(channelId, closedBy, reason = null) {
   const records = await load();
   const ticket = records.find((item) => item.channelId === channelId && item.status === 'open');
   if (!ticket) return null;
   ticket.status = 'closed';
   ticket.closedAt = new Date().toISOString();
   ticket.closedBy = closedBy;
+  ticket.closeReason = reason;
   await save();
   return ticket;
 }
-export async function reopenTicket(channelId) {
+export async function reopenTicket(channelId, reopenedBy) {
   const records = await load();
-  const ticket = records.find((item) => item.channelId === channelId);
+  const ticket = records.find((item) => item.channelId === channelId && item.status === 'closed');
   if (!ticket) return null;
   ticket.status = 'open';
   ticket.closedAt = null;
   ticket.closedBy = null;
+  ticket.closeReason = null;
+  ticket.reopenedBy = reopenedBy;
+  ticket.reopenedAt = new Date().toISOString();
   await save();
   return ticket;
 }
@@ -86,4 +88,22 @@ export async function claimTicket(channelId, staffId) {
   ticket.assignedTo = staffId;
   await save();
   return { conflict: false, ticket };
+}
+export async function unclaimTicket(channelId, staffId) {
+  const records = await load();
+  const ticket = records.find((item) => item.channelId === channelId && item.status === 'open');
+  if (!ticket) return null;
+  if (!ticket.assignedTo) return { unclaimed: false, ticket };
+  if (ticket.assignedTo !== staffId) return { conflict: true, ticket };
+  ticket.assignedTo = null;
+  await save();
+  return { unclaimed: true, ticket };
+}
+export async function deleteTicketRecord(channelId) {
+  const records = await load();
+  const index = records.findIndex((item) => item.channelId === channelId);
+  if (index === -1) return null;
+  const [ticket] = records.splice(index, 1);
+  await save();
+  return ticket;
 }
