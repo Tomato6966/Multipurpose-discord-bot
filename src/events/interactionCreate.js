@@ -89,7 +89,7 @@ export async function execute(interaction, client) {
         await logChannel.send({
           embeds: [createEmbed({
             title: 'AURORA | Member Verified',
-            description: `<@${member.id}> (` + '`' + `${member.user.tag}` + '`' + `) completed button verification.`,
+            description: `<@${member.id}> (\\`${member.user.tag}\\`) completed button verification.`,
             color: 0x57F287,
           })],
           allowedMentions: { users: [] },
