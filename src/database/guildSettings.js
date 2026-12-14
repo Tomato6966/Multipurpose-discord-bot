@@ -70,6 +70,6 @@ export async function resetGuildSetting(guildId, key) {
   const current = store[guildId] ?? {};
   store[guildId] = { ...defaults, ...current, [key]: defaults[key], updatedAt: new Date().toISOString() };
   await persist();
-  return { ...store[guildId], levelRewards: { ...(store[guildId].levelRewards ?? {}) } };
+  return { ...store[guildId], levelRewards: { ...(store[guildId].levelRewards ?? {}) }, allowedLinkDomains: [...(store[guildId].allowedLinkDomains ?? [])] };
 }
 export const GUILD_SETTING_DEFAULTS = defaults;
