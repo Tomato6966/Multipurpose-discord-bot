@@ -5,6 +5,8 @@ import { addMessageXp } from '../database/levels.js';
 import { getAfk, removeAfk } from '../database/afk.js';
 
 const INVITE_PATTERN = /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg\/[a-z0-9-]+|discord(?:app)?\.com\/invite\/[a-z0-9-]+)/i;
+const URL_PATTERN = /https?:\/\/[^\s<>()]+|www\.[^\s<>()]+/gi;
+const MENTION_LIMIT = 5;
 const WINDOW_MS = 5000;
 const THRESHOLD = 5;
 const ALERT_COOLDOWN_MS = 15000;

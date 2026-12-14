@@ -52,13 +52,13 @@ export async function execute(interaction) {
   }
 
   if (action === 'domains') {
-    await interaction.reply({ content: settings.allowedLinkDomains.length ? settings.allowedLinkDomains.map((domain) => `• ${domain}`).join('\\n') : 'No allowed domains configured.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: settings.allowedLinkDomains.length ? settings.allowedLinkDomains.map((domain) => `• ${domain}`).join('\n') : 'No allowed domains configured.', flags: MessageFlags.Ephemeral });
     return;
   }
   if (action === 'domain-add' || action === 'domain-remove') {
-    const raw = interaction.options.getString('domain', true).trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/\\/$/, '');
-    const domain = raw.replace(/^www\\./, '');
-    if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)) {
+    const raw = interaction.options.getString('domain', true).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const domain = raw.replace(/^www\./, '');
+    if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
       await interaction.reply({ content: 'Enter a valid domain, such as **example.com**.', flags: MessageFlags.Ephemeral });
       return;
     }
