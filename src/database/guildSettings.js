@@ -21,6 +21,7 @@ const defaults = Object.freeze({
   inviteFilterEnabled: false,
   antiSpamEnabled: false,
   levelsEnabled: false,
+  levelRewards: {},
 });
 
 async function loadStore() {
@@ -35,7 +36,6 @@ async function loadStore() {
   }
   return cache;
 }
-
 async function persist() {
   const snapshot = JSON.stringify(cache, null, 2);
   writeQueue = writeQueue.then(async () => {
@@ -45,26 +45,25 @@ async function persist() {
   });
   return writeQueue;
 }
-
 export async function getGuildSettings(guildId) {
   const store = await loadStore();
-  return { ...defaults, ...(store[guildId] ?? {}) };
+  const current = store[guildId] ?? {};
+  return { ...defaults, ...current, levelRewards: { ...(current.levelRewards ?? {}) } };
 }
-
 export async function updateGuildSetting(guildId, key, value) {
   if (!Object.hasOwn(defaults, key)) throw new TypeError(`Unsupported guild setting: ${key}`);
   const store = await loadStore();
-  store[guildId] = { ...defaults, ...(store[guildId] ?? {}), [key]: value, updatedAt: new Date().toISOString() };
+  const current = store[guildId] ?? {};
+  store[guildId] = { ...defaults, ...current, [key]: value, updatedAt: new Date().toISOString() };
   await persist();
-  return { ...store[guildId] };
+  return { ...store[guildId], levelRewards: { ...(store[guildId].levelRewards ?? {}) } };
 }
-
 export async function resetGuildSetting(guildId, key) {
   if (!Object.hasOwn(defaults, key)) throw new TypeError(`Unsupported guild setting: ${key}`);
   const store = await loadStore();
-  store[guildId] = { ...defaults, ...(store[guildId] ?? {}), [key]: defaults[key], updatedAt: new Date().toISOString() };
+  const current = store[guildId] ?? {};
+  store[guildId] = { ...defaults, ...current, [key]: defaults[key], updatedAt: new Date().toISOString() };
   await persist();
-  return { ...store[guildId] };
+  return { ...store[guildId], levelRewards: { ...(store[guildId].levelRewards ?? {}) } };
 }
-
 export const GUILD_SETTING_DEFAULTS = defaults;
