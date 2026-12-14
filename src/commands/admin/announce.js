@@ -1,5 +1,5 @@
-import { ChannelType, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { createEmbed } from '../../utils/embeds.js';
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { createEmbed, errorEmbed, successEmbed, THEME } from '../../utils/embeds.js';
 
 export const data = new SlashCommandBuilder()
   .setName('announce')
@@ -13,9 +13,13 @@ export const data = new SlashCommandBuilder()
   .addBooleanOption((option) => option.setName('everyone').setDescription('Mention @everyone (requires permission).'));
 
 export async function execute(interaction) {
-  if (!interaction.inGuild()) return interaction.reply({ content: 'Use this command inside a server.', ephemeral: true });
+  if (!interaction.inGuild()) {
+    await interaction.reply({ embeds: [errorEmbed('Run this command inside a server.')], flags: MessageFlags.Ephemeral });
+    return;
+  }
   if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-    return interaction.reply({ content: 'You need Manage Server permission to publish announcements.', ephemeral: true });
+    await interaction.reply({ embeds: [errorEmbed('Manage Server permission is required to publish announcements.')], flags: MessageFlags.Ephemeral });
+    return;
   }
 
   const channel = interaction.options.getChannel('channel', true);
@@ -23,17 +27,21 @@ export async function execute(interaction) {
   const title = interaction.options.getString('title');
   const everyone = interaction.options.getBoolean('everyone') ?? false;
   const botPermissions = channel.permissionsFor(interaction.guild.members.me);
+
   if (!botPermissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
-    return interaction.reply({ content: 'I need View Channel, Send Messages, and Embed Links in the selected channel.', ephemeral: true });
+    await interaction.reply({ embeds: [errorEmbed('I need View Channel, Send Messages, and Embed Links in the selected channel.')], flags: MessageFlags.Ephemeral });
+    return;
   }
   if (everyone && (!interaction.memberPermissions.has(PermissionFlagsBits.MentionEveryone) || !botPermissions.has(PermissionFlagsBits.MentionEveryone))) {
-    return interaction.reply({ content: 'Both you and I need Mention Everyone permission to use the @everyone option.', ephemeral: true });
+    await interaction.reply({ embeds: [errorEmbed('Both you and AURORA need Mention Everyone permission to use the @everyone option.')], flags: MessageFlags.Ephemeral });
+    return;
   }
 
   const embed = createEmbed({
     title: title || 'Server Announcement',
     description: message,
-    color: 0x5865F2,
+    color: THEME.brand,
+    footer: `Published by ${interaction.user.tag}`,
   }).setAuthor({ name: interaction.guild.name, iconURL: interaction.guild.iconURL() ?? undefined });
 
   await channel.send({
@@ -42,5 +50,8 @@ export async function execute(interaction) {
     allowedMentions: everyone ? { parse: ['everyone'] } : { parse: [] },
   });
 
-  await interaction.reply({ content: `Announcement published in <#${channel.id}>.`, ephemeral: true });
+  await interaction.reply({
+    embeds: [successEmbed(`Announcement published in <#${channel.id}>.`, 'Announcement published')],
+    flags: MessageFlags.Ephemeral,
+  });
 }
