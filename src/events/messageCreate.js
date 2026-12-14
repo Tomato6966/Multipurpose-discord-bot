@@ -2,6 +2,7 @@ import { Events, PermissionFlagsBits } from 'discord.js';
 import { getGuildSettings } from '../database/guildSettings.js';
 import { createEmbed } from '../utils/embeds.js';
 import { addMessageXp } from '../database/levels.js';
+import { getAfk, removeAfk } from '../database/afk.js';
 
 const INVITE_PATTERN = /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg\/[a-z0-9-]+|discord(?:app)?\.com\/invite\/[a-z0-9-]+)/i;
 const WINDOW_MS = 5000;
@@ -26,6 +27,33 @@ export async function execute(message) {
   if (!message.guild || message.author.bot || !message.member) return;
 
   try {
+    const ownAfk = await getAfk(message.guild.id, message.author.id);
+    if (ownAfk) {
+      await removeAfk(message.guild.id, message.author.id);
+      await message.reply({
+        embeds: [createEmbed({
+          title: 'AURORA | AFK Removed',
+          description: `Welcome back, <@${message.author.id}>. Your AFK status has been cleared.`,
+          color: 0x57F287,
+        })],
+        allowedMentions: { users: [message.author.id] },
+      }).catch(() => {});
+    }
+
+    for (const mentioned of message.mentions.users.values()) {
+      if (mentioned.bot || mentioned.id === message.author.id) continue;
+      const afk = await getAfk(message.guild.id, mentioned.id);
+      if (!afk) continue;
+      await message.reply({
+        embeds: [createEmbed({
+          title: 'AURORA | Member Is AFK',
+          description: `<@${mentioned.id}> is currently AFK.\n**Reason:** ${afk.reason}\n**Since:** <t:${Math.floor(afk.since / 1000)}:R>`,
+          color: 0xFEE75C,
+        })],
+        allowedMentions: { users: [] },
+      }).catch(() => {});
+    }
+
     const settings = await getGuildSettings(message.guild.id);
     const trusted = message.member.permissions.has(PermissionFlagsBits.ManageGuild);
     if (settings.levelsEnabled && message.content.trim().length >= 3) {
