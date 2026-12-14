@@ -4,6 +4,7 @@ import {
   ChannelType,
   MessageFlags,
   PermissionFlagsBits,
+  RoleSelectMenuBuilder,
   SlashCommandBuilder,
 } from 'discord.js';
 import { getGuildSettings } from '../../database/guildSettings.js';
@@ -13,6 +14,7 @@ const channelSettings = [
   { key: 'welcomeChannelId', label: 'Welcome channel', placeholder: 'Select the welcome channel' },
   { key: 'modLogChannelId', label: 'Moderation log channel', placeholder: 'Select the moderation log channel' },
   { key: 'logChannelId', label: 'Server log channel', placeholder: 'Select the server log channel' },
+  { key: 'verificationChannelId', label: 'Verification channel', placeholder: 'Select the verification channel' },
 ];
 
 export const data = new SlashCommandBuilder()
@@ -43,16 +45,26 @@ export async function execute(interaction) {
         .setMaxValues(1),
     ),
   );
+  rows.push(new ActionRowBuilder().addComponents(
+    new RoleSelectMenuBuilder()
+      .setCustomId('aurora_setup:verifiedRoleId')
+      .setPlaceholder('Select the role given after verification')
+      .setMinValues(1)
+      .setMaxValues(1),
+  ));
 
   await interaction.reply({
     embeds: [createEmbed({
       title: 'AURORA PRIME | Server Setup',
-      description: 'Use the selectors below to assign the channels used by AURORA. Changes are saved immediately.',
-      fields: channelSettings.map(({ key, label }) => ({
-        name: label,
-        value: value(settings[key]),
-        inline: true,
-      })),
+      description: 'Assign the channels and verified-member role used by AURORA. Changes are saved immediately.',
+      fields: [
+        ...channelSettings.map(({ key, label }) => ({
+          name: label,
+          value: value(settings[key]),
+          inline: true,
+        })),
+        { name: 'Verified member role', value: settings.verifiedRoleId ? `<@&${settings.verifiedRoleId}>` : 'Not configured', inline: true },
+      ],
       color: 0x5865F2,
     })],
     components: rows,
